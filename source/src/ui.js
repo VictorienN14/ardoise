@@ -585,7 +585,7 @@ function renderLinks(main) {
   const groups = Object.values(C.groups).sort((a, b) => (a.month < b.month ? 1 : -1));
   const gHtml = (g) => `<div class="grp ${g.frais && g.settled ? "settled" : ""}"><div class="grp-h"><div class="opcell">${avatar(g.members.find((m) => m.amount < 0) || g.members[0], g.cat, true)}<div><b>${g.frais ? "Frais pro" : "Dépense partagée"}</b> <span class="muted">· ${esc(g.cat)} · ${esc(monFR(g.month))}</span></div></div>
       <div class="sum3"><span>Dépensé <b>${esc(eur(g.spent))}</b></span><span>Remboursé <b>${esc(eur(g.back))}</b></span><span>${g.frais ? (g.settled ? `<span class="st ok">✓ Régularisé</span>` : `Reste dû <b>${esc(eur(g.net))}</b>`) : `À ta charge <b>${esc(eur(g.net))}</b>`}</span></div></div>
-      <ul>${g.members.map((m) => `<li><span class="muted num">${esc(dShort(m.date))}</span><span>${esc(m.label)}</span><span class="a ${m.amount > 0 ? "pos" : ""}">${esc(signed(m.amount))}</span><button class="btn ghost small" data-un="${m.id}" type="button" aria-label="Retirer" title="Retirer du rapprochement">✕</button></li>`).join("")}</ul></div>`;
+      <ul>${g.members.map((m) => `<li><button class="gm" type="button" data-openop="${m.id}" title="${esc(m.label)} · voir le détail"><span class="d num">${esc(dShort(m.date))}</span><span class="l">${esc(m.label)}</span><span class="a num ${m.amount > 0 ? "pos" : ""}">${esc(signed(m.amount))}</span></button><button class="unl" data-un="${m.id}" type="button" aria-label="Détacher ${esc(m.label)} du rapprochement" title="Détacher du rapprochement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h1M15 7h2a5 5 0 0 1 3.9 8.1M8 12h3M3 3l18 18"/></svg></button></li>`).join("")}</ul></div>`;
   main.innerHTML = `
     ${opsTabs()}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))">
@@ -605,6 +605,7 @@ function renderLinks(main) {
   $$("[data-ok]").forEach((b) => (b.onclick = () => { const [i, o] = b.dataset.ok.split("|"); E.link(data, [o, i]); E.validate(data, [i, o], true); after("Rattaché."); }));
   $$("[data-dis]").forEach((b) => (b.onclick = () => { data.dismissed[b.dataset.dis] = true; after(); }));
   $$("[data-un]").forEach((b) => (b.onclick = () => { E.unlink(data, b.dataset.un); after("Retiré du rapprochement."); }));
+  $$("[data-openop]").forEach((b) => (b.onclick = () => { const t = data.tx.find((x) => x.id === b.dataset.openop); if (!t) return; ui.f = { ...emptyFilter(), q: t.label }; go("ops"); ui.open = t.id; ui._scrollTo = true; renderOps($("#main")); }));
   $$("[data-pick]").forEach((b) => (b.onclick = () => pickFrais(b.dataset.pick)));
   $$("[data-hors]").forEach((b) => (b.onclick = () => { E.setTx(data, b.dataset.hors, { hors: true }, { learn: false }); after("Noté : remboursement de frais antérieurs au suivi. Il reste neutre."); }));
   $$("[data-unhors]").forEach((b) => (b.onclick = () => { E.setTx(data, b.dataset.unhors, { hors: false }, { learn: false }); after("Remis à rapprocher."); }));
