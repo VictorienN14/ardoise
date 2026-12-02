@@ -260,21 +260,64 @@ function famTable() {
 function drawDonut(list, total) {
   const box = $("#donut"); if (!box) return;
   const S = 170, R = 78, r = 52, cx = S / 2, cy = S / 2;
-  const svg = svgEl("svg", { viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": "Répartition des dépenses par famille" }, box);
-  let a0 = -Math.PI / 2;
-  const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; box.appendChild(tip);
+  const svg = svgEl("svg", { viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": "Répartition des dépenses par famille", class: "donut" + (ui.donutSeen ? "" : " intro"), tabindex: 0 }, box);
+  if (!ui.donutSeen) setTimeout(() => svg.classList.remove("intro"), 1000);
+  ui.donutSeen = true;
+  const p = (rad, ang) => [cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)];
+  const segs = []; let a0 = -Math.PI / 2;
   for (const [f, v] of list) {
-    const a1 = a0 + (v / total) * Math.PI * 2, large = a1 - a0 > Math.PI ? 1 : 0;
-    const p = (rad, ang) => [cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)];
+    const a1 = a0 + (v / total) * Math.PI * 2, large = a1 - a0 > Math.PI ? 1 : 0, mid = (a0 + a1) / 2;
     const [x0, y0] = p(R, a0), [x1, y1] = p(R, a1), [x2, y2] = p(r, a1), [x3, y3] = p(r, a0);
-    const seg = svgEl("path", { d: list.length === 1 ? `M${cx - R} ${cy}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0zM${cx - r} ${cy}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z` : `M${x0} ${y0}A${R} ${R} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${large} 0 ${x3} ${y3}Z`, fill: famColor(f), stroke: "var(--panel)", "stroke-width": 2, "fill-rule": "evenodd", tabindex: 0 }, svg);
-    const show = () => { tip.innerHTML = `<div class="d">${esc(f)}</div><div class="l"><b>${esc(eur(v))}</b><span>${Math.round((v / total) * 100)} %</span></div>`; tip.hidden = false; tip.style.left = "8px"; tip.style.top = "8px"; seg.setAttribute("opacity", 0.85); };
-    seg.addEventListener("pointerenter", show); seg.addEventListener("focus", show);
-    seg.addEventListener("pointerleave", () => { tip.hidden = true; seg.setAttribute("opacity", 1); });
+    const g = svgEl("g", { class: "dseg" }, svg);
+    svgEl("path", { d: list.length === 1 ? `M${cx - R} ${cy}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0zM${cx - r} ${cy}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z` : `M${x0} ${y0}A${R} ${R} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${large} 0 ${x3} ${y3}Z`, fill: famColor(f), stroke: "var(--panel)", "stroke-width": 2, "fill-rule": "evenodd" }, g);
+    segs.push({ f, v, a0, a1, mid, g });
     a0 = a1;
   }
-  const t1 = svgEl("text", { x: cx, y: cy - 2, "text-anchor": "middle", style: "font-size:17px;font-weight:600;fill:var(--ink)" }, svg); t1.textContent = eur0(total);
-  const t2 = svgEl("text", { x: cx, y: cy + 15, "text-anchor": "middle" }, svg); t2.textContent = "dépensés";
+  // centre : le total, ou la famille sous le doigt
+  const t0 = svgEl("text", { x: cx, y: cy - 20, "text-anchor": "middle", class: "dc-n" }, svg);
+  const t1 = svgEl("text", { x: cx, y: cy + 2, "text-anchor": "middle", class: "dc-v" }, svg);
+  const t2 = svgEl("text", { x: cx, y: cy + 19, "text-anchor": "middle", class: "dc-s" }, svg);
+  const rows = $$(".famlist .fam-i");
+  let cur = -1, anim = 0;
+  const count = (to) => { cancelAnimationFrame(anim); const from = parseFloat(t1.dataset.v || to) || 0, t0s = performance.now(); const step = (t) => { const k = Math.min(1, (t - t0s) / 220), e = 1 - Math.pow(1 - k, 3); t1.textContent = eur0(from + (to - from) * e); if (k < 1) anim = requestAnimationFrame(step); else t1.dataset.v = to; }; anim = requestAnimationFrame(step); };
+  const show = (i) => {
+    if (i === cur) return; cur = i;
+    segs.forEach((s, k) => { const on = k === i, d = on ? 7 : 0; s.g.style.transform = `translate(${Math.cos(s.mid) * d}px, ${Math.sin(s.mid) * d}px)`; s.g.classList.toggle("dim", i >= 0 && !on); });
+    rows.forEach((row, k) => row.classList.toggle("on", k === i));
+    if (i < 0) { t0.textContent = ""; count(total); t2.textContent = "dépensés"; return; }
+    const s = segs[i]; t0.textContent = s.f.length > 18 ? s.f.slice(0, 17) + "…" : s.f; count(s.v); t2.textContent = Math.round((s.v / total) * 100) + " % · voir ›";
+    buzz();
+  };
+  t1.textContent = eur0(total); t1.dataset.v = total; t2.textContent = "dépensés";
+  // l'angle du doigt autour du centre désigne la famille : on peut tourner autour du cercle
+  const at = (e) => {
+    const b = svg.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * S - cx, y = ((e.clientY - b.top) / b.height) * S - cy;
+    if (Math.hypot(x, y) < r * 0.55) return "center";
+    let a = Math.atan2(y, x); if (a < -Math.PI / 2) a += Math.PI * 2;
+    return segs.findIndex((s) => a >= s.a0 && a < s.a1);
+  };
+  let down = null;
+  svg.addEventListener("pointerdown", (e) => { const k = at(e); down = { k, x: e.clientX, y: e.clientY, moved: false }; if (e.pointerType !== "mouse") svg.setPointerCapture(e.pointerId); if (k !== "center") show(k); });
+  svg.addEventListener("pointermove", (e) => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.moved = true;
+    if (e.pointerType === "mouse" || down) { const k = at(e); if (k !== "center") show(k); }
+  });
+  svg.addEventListener("pointerup", (e) => {
+    const k = at(e);
+    if (down && !down.moved && k === "center" && cur >= 0) toOps({ fam: segs[cur].f });
+    else if (down && !down.moved && e.pointerType === "mouse" && k !== "center" && k === cur) toOps({ fam: segs[cur].f });
+    down = null;
+  });
+  svg.addEventListener("pointercancel", () => (down = null));
+  svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") show(-1); });
+  svg.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); show((cur + 1) % segs.length); }
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); show((cur - 1 + segs.length) % segs.length); }
+    else if (e.key === "Enter" && cur >= 0) toOps({ fam: segs[cur].f });
+    else if (e.key === "Escape") show(-1);
+  });
+  rows.forEach((row, k) => row.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") show(k); }));
+  const fl = $(".famlist"); if (fl) fl.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") show(-1); });
 }
 function drawFamBars() {
   const box = $("#famBars"); if (!box) return; box.innerHTML = "";

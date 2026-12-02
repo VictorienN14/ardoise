@@ -68,37 +68,55 @@ function drawBars() {
   const vals = ms.flatMap((m) => [m.rev, m.dep, m.cumSaved, m.saved]);
   const ticks = niceTicks(Math.min(0, ...vals), Math.max(...vals), 4);
   const y0 = ticks[0], y1 = ticks[ticks.length - 1], sy = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
-  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Revenus et dépenses par mois" }, box);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Revenus et dépenses par mois", class: "scrub" }, box);
   for (const t of ticks) { svgEl("line", { x1: L, x2: W - R, y1: sy(t), y2: sy(t), stroke: t === 0 ? "var(--ink3)" : "var(--grid)", "stroke-width": 1 }, svg); svgEl("text", { x: L - 8, y: sy(t) + 4, "text-anchor": "end" }, svg).textContent = kfmt(t); }
   const gw = (W - L - R) / ms.length, bw = Math.min(34, gw * 0.28);
+  // bande du mois touché, dessinée sous les barres
+  const band = svgEl("rect", { x: L, y: T, width: gw, height: H - T - B, rx: 8, fill: "var(--accent-soft)", class: "band", opacity: 0 }, svg);
   const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; box.appendChild(tip);
-  const bar = (x, v, fill) => { const yv = sy(Math.max(v, 0)), h = Math.abs(sy(v) - sy(0)); if (h < 0.5) return; const r = Math.min(4, h); svgEl("path", { d: `M${x} ${yv + h} V${yv + r} Q${x} ${yv} ${x + r} ${yv} H${x + bw - r} Q${x + bw} ${yv} ${x + bw} ${yv + r} V${yv + h} Z`, fill }, svg); };
+  const groups = ms.map(() => svgEl("g", { class: "bm" }, svg));
+  const bar = (g, x, v, fill) => { const yv = sy(Math.max(v, 0)), h = Math.abs(sy(v) - sy(0)); if (h < 0.5) return; const r = Math.min(4, h); svgEl("path", { d: `M${x} ${yv + h} V${yv + r} Q${x} ${yv} ${x + r} ${yv} H${x + bw - r} Q${x + bw} ${yv} ${x + bw} ${yv + r} V${yv + h} Z`, fill }, g); };
   const cum = [];
   ms.forEach((m, i) => {
     const cx = L + gw * i + gw / 2;
-    bar(cx - bw - 1, m.rev, "var(--g-rev)"); bar(cx + 1, m.dep, "var(--g-dep)");
+    bar(groups[i], cx - bw - 1, m.rev, "var(--g-rev)"); bar(groups[i], cx + 1, m.dep, "var(--g-dep)");
     cum.push([cx, sy(m.cumSaved)]);
-    svgEl("text", { x: cx, y: H - 6, "text-anchor": "middle" }, svg).textContent = monShort(m.month) + (i === 0 || m.month.endsWith("-01") ? " " + m.month.slice(2, 4) : "");
-    const hit = svgEl("rect", { x: L + gw * i, y: T, width: gw, height: H - T - B, fill: "transparent", tabindex: 0 }, svg);
-    const show = () => {
-      tip.innerHTML = `<div class="d">${esc(monFR(m.month))}</div><div class="l"><b>${esc(eur(m.rev))}</b><span><i style="background:var(--g-rev)"></i>Revenus</span></div><div class="l"><b>${esc(eur(m.dep))}</b><span><i style="background:var(--g-dep)"></i>Dépenses</span></div><div class="l"><b class="${m.saved >= 0 ? "pos" : "neg"}">${esc(signed(m.saved))}</b><span>Épargné du mois</span></div><div class="l"><b>${esc(eur(m.cumSaved))}</b><span><i style="background:var(--s-sav)"></i>Cumul</span></div>`;
-      tip.hidden = false; const bwid = box.clientWidth, px = ((L + gw * i + gw) / W) * bwid;
-      tip.style.left = (px + tip.offsetWidth > bwid ? Math.max(0, ((L + gw * i) / W) * bwid - tip.offsetWidth) : px) + "px"; tip.style.top = "4px";
-    };
-    hit.addEventListener("pointerenter", show); hit.addEventListener("focus", show);
-    hit.addEventListener("pointerleave", () => (tip.hidden = true)); hit.addEventListener("blur", () => (tip.hidden = true));
+    svgEl("text", { x: cx, y: H - 6, "text-anchor": "middle", class: "mlbl" }, svg).textContent = monShort(m.month) + (i === 0 || m.month.endsWith("-01") ? " " + m.month.slice(2, 4) : "");
   });
   if (cum.length > 1) svgEl("path", { d: cum.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" "), fill: "none", stroke: "var(--s-sav)", "stroke-width": 2, "stroke-dasharray": "6 4", "pointer-events": "none" }, svg);
   cum.forEach(([x, y]) => svgEl("circle", { cx: x, cy: y, r: 3.5, fill: "var(--s-sav)", stroke: "var(--panel)", "stroke-width": 2, "pointer-events": "none" }, svg));
   // épargné du mois : un point vert (positif) ou rouge (négatif), avec sa valeur
   ms.forEach((m, i) => {
-    const cx = L + gw * i + gw / 2, y = sy(m.saved), col = m.saved >= 0 ? "var(--good)" : "var(--bad)";
-    svgEl("line", { x1: cx - bw - 4, x2: cx + bw + 4, y1: y, y2: y, stroke: col, "stroke-width": 2, "pointer-events": "none" }, svg);
-    svgEl("circle", { cx, cy: y, r: 5, fill: col, stroke: "var(--panel)", "stroke-width": 2, "pointer-events": "none" }, svg);
-    const lbl = svgEl("text", { x: cx + bw + 8, y: y + 4, "text-anchor": "start", style: `font-weight:600;fill:${col}`, "pointer-events": "none" }, svg);
+    const g = groups[i], cx = L + gw * i + gw / 2, y = sy(m.saved), col = m.saved >= 0 ? "var(--good)" : "var(--bad)";
+    svgEl("line", { x1: cx - bw - 4, x2: cx + bw + 4, y1: y, y2: y, stroke: col, "stroke-width": 2, "pointer-events": "none" }, g);
+    svgEl("circle", { cx, cy: y, r: 5, fill: col, stroke: "var(--panel)", "stroke-width": 2, "pointer-events": "none" }, g);
+    const lbl = svgEl("text", { x: cx + bw + 8, y: y + 4, "text-anchor": "start", style: `font-weight:600;fill:${col}`, "pointer-events": "none" }, g);
     lbl.textContent = (m.saved >= 0 ? "+" : "−") + kfmt(Math.abs(m.saved));
   });
+  // glisser le doigt (ou la souris) de mois en mois
+  const hit = svgEl("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent", class: "hit" }, svg);
+  let cur = -1;
+  const show = (i) => {
+    if (i === cur) return; cur = i;
+    groups.forEach((g, k) => g.classList.toggle("dim", i >= 0 && k !== i));
+    if (i < 0) { tip.hidden = true; band.setAttribute("opacity", 0); return; }
+    const m = ms[i];
+    band.setAttribute("x", L + gw * i); band.setAttribute("opacity", 1);
+    tip.innerHTML = `<div class="d">${esc(monFR(m.month))}</div><div class="l"><b>${esc(eur(m.rev))}</b><span><i style="background:var(--g-rev)"></i>Revenus</span></div><div class="l"><b>${esc(eur(m.dep))}</b><span><i style="background:var(--g-dep)"></i>Dépenses</span></div><div class="l"><b class="${m.saved >= 0 ? "pos" : "neg"}">${esc(signed(m.saved))}</b><span>Épargné du mois</span></div><div class="l"><b>${esc(eur(m.cumSaved))}</b><span><i style="background:var(--s-sav)"></i>Cumul</span></div>`;
+    tip.hidden = false; const bwid = box.clientWidth, px = ((L + gw * i + gw) / W) * bwid;
+    tip.style.left = (px + tip.offsetWidth > bwid ? Math.max(0, ((L + gw * i) / W) * bwid - tip.offsetWidth) : px) + "px"; tip.style.top = "4px";
+    buzz();
+  };
+  const idx = (e) => { const r = svg.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W; return Math.max(0, Math.min(ms.length - 1, Math.floor((x - L) / gw))); };
+  hit.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") hit.setPointerCapture(e.pointerId); show(idx(e)); });
+  hit.addEventListener("pointermove", (e) => show(idx(e)));
+  hit.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") show(-1); });
+  svg.setAttribute("tabindex", 0);
+  svg.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); show(Math.max(0, Math.min(ms.length - 1, (cur < 0 ? ms.length - 1 : cur) + (e.key === "ArrowRight" ? 1 : -1)))); } });
+  svg.addEventListener("blur", () => show(-1));
 }
+/* petit retour tactile quand la sélection change (Android ; l'iPhone l'ignore) */
+function buzz() { try { if (navigator.vibrate && matchMedia("(pointer:coarse)").matches) navigator.vibrate(6); } catch {} }
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (data && (ui.view === "dash" || ui.view === "pat")) render(); }, 150); });
 
 

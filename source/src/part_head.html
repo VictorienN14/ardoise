@@ -531,6 +531,28 @@ button.alertline{cursor:pointer}
   .cm-row>span:nth-child(2){font-size:14px}
   .cm-h .row{gap:4px}
 }
+
+/* graphiques au doigt : cercle des dépenses et barres mensuelles */
+svg.donut,svg.scrub{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;outline:none}
+svg.donut{overflow:visible;cursor:pointer}
+svg.donut:focus-visible,svg.scrub:focus-visible{outline:2px solid var(--focus);outline-offset:4px;border-radius:8px}
+.dseg{transition:transform .22s cubic-bezier(.2,.9,.3,1.3),opacity .2s}
+.dseg.dim{opacity:.32}
+.donut .dc-n{font-size:10px;font-weight:600;fill:var(--ink2);letter-spacing:.02em}
+.donut .dc-v{font-size:18px;font-weight:700;fill:var(--ink);font-variant-numeric:tabular-nums}
+.donut .dc-s{font-size:10.5px;fill:var(--ink3)}
+.donut.intro .dseg{animation:dIn .6s cubic-bezier(.2,.8,.2,1) both}
+.donut.intro .dseg:nth-of-type(2){animation-delay:.04s}.donut.intro .dseg:nth-of-type(3){animation-delay:.08s}.donut.intro .dseg:nth-of-type(4){animation-delay:.12s}.donut.intro .dseg:nth-of-type(5){animation-delay:.16s}.donut.intro .dseg:nth-of-type(6){animation-delay:.2s}.donut.intro .dseg:nth-of-type(7){animation-delay:.24s}.donut.intro .dseg:nth-of-type(8){animation-delay:.28s}.donut.intro .dseg:nth-of-type(n+9){animation-delay:.32s}
+@keyframes dIn{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}
+.donut .dseg{transform-origin:85px 85px}
+.fam-i{transition:background .15s}
+.fam-i.on{background:var(--accent-soft)}
+.fam-i.on>span:nth-child(2){font-weight:600}
+.bm{transition:opacity .18s}
+.bm.dim{opacity:.35}
+svg.scrub .band{transition:x .18s cubic-bezier(.2,.8,.2,1),opacity .15s}
+svg.scrub .hit{cursor:crosshair}
+@media (prefers-reduced-motion:reduce){.dseg,.bm,svg.scrub .band{transition:none}.donut.intro .dseg{animation:none}}
 </style>
 </head>
 <body>

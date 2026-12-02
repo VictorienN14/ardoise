@@ -531,6 +531,28 @@ button.alertline{cursor:pointer}
   .cm-row>span:nth-child(2){font-size:14px}
   .cm-h .row{gap:4px}
 }
+
+/* graphiques au doigt : cercle des dépenses et barres mensuelles */
+svg.donut,svg.scrub{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;outline:none}
+svg.donut{overflow:visible;cursor:pointer}
+svg.donut:focus-visible,svg.scrub:focus-visible{outline:2px solid var(--focus);outline-offset:4px;border-radius:8px}
+.dseg{transition:transform .22s cubic-bezier(.2,.9,.3,1.3),opacity .2s}
+.dseg.dim{opacity:.32}
+.donut .dc-n{font-size:10px;font-weight:600;fill:var(--ink2);letter-spacing:.02em}
+.donut .dc-v{font-size:18px;font-weight:700;fill:var(--ink);font-variant-numeric:tabular-nums}
+.donut .dc-s{font-size:10.5px;fill:var(--ink3)}
+.donut.intro .dseg{animation:dIn .6s cubic-bezier(.2,.8,.2,1) both}
+.donut.intro .dseg:nth-of-type(2){animation-delay:.04s}.donut.intro .dseg:nth-of-type(3){animation-delay:.08s}.donut.intro .dseg:nth-of-type(4){animation-delay:.12s}.donut.intro .dseg:nth-of-type(5){animation-delay:.16s}.donut.intro .dseg:nth-of-type(6){animation-delay:.2s}.donut.intro .dseg:nth-of-type(7){animation-delay:.24s}.donut.intro .dseg:nth-of-type(8){animation-delay:.28s}.donut.intro .dseg:nth-of-type(n+9){animation-delay:.32s}
+@keyframes dIn{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}
+.donut .dseg{transform-origin:85px 85px}
+.fam-i{transition:background .15s}
+.fam-i.on{background:var(--accent-soft)}
+.fam-i.on>span:nth-child(2){font-weight:600}
+.bm{transition:opacity .18s}
+.bm.dim{opacity:.35}
+svg.scrub .band{transition:x .18s cubic-bezier(.2,.8,.2,1),opacity .15s}
+svg.scrub .hit{cursor:crosshair}
+@media (prefers-reduced-motion:reduce){.dseg,.bm,svg.scrub .band{transition:none}.donut.intro .dseg{animation:none}}
 </style>
 </head>
 <body>
@@ -2466,37 +2488,55 @@ function drawBars() {
   const vals = ms.flatMap((m) => [m.rev, m.dep, m.cumSaved, m.saved]);
   const ticks = niceTicks(Math.min(0, ...vals), Math.max(...vals), 4);
   const y0 = ticks[0], y1 = ticks[ticks.length - 1], sy = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
-  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Revenus et dépenses par mois" }, box);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Revenus et dépenses par mois", class: "scrub" }, box);
   for (const t of ticks) { svgEl("line", { x1: L, x2: W - R, y1: sy(t), y2: sy(t), stroke: t === 0 ? "var(--ink3)" : "var(--grid)", "stroke-width": 1 }, svg); svgEl("text", { x: L - 8, y: sy(t) + 4, "text-anchor": "end" }, svg).textContent = kfmt(t); }
   const gw = (W - L - R) / ms.length, bw = Math.min(34, gw * 0.28);
+  // bande du mois touché, dessinée sous les barres
+  const band = svgEl("rect", { x: L, y: T, width: gw, height: H - T - B, rx: 8, fill: "var(--accent-soft)", class: "band", opacity: 0 }, svg);
   const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; box.appendChild(tip);
-  const bar = (x, v, fill) => { const yv = sy(Math.max(v, 0)), h = Math.abs(sy(v) - sy(0)); if (h < 0.5) return; const r = Math.min(4, h); svgEl("path", { d: `M${x} ${yv + h} V${yv + r} Q${x} ${yv} ${x + r} ${yv} H${x + bw - r} Q${x + bw} ${yv} ${x + bw} ${yv + r} V${yv + h} Z`, fill }, svg); };
+  const groups = ms.map(() => svgEl("g", { class: "bm" }, svg));
+  const bar = (g, x, v, fill) => { const yv = sy(Math.max(v, 0)), h = Math.abs(sy(v) - sy(0)); if (h < 0.5) return; const r = Math.min(4, h); svgEl("path", { d: `M${x} ${yv + h} V${yv + r} Q${x} ${yv} ${x + r} ${yv} H${x + bw - r} Q${x + bw} ${yv} ${x + bw} ${yv + r} V${yv + h} Z`, fill }, g); };
   const cum = [];
   ms.forEach((m, i) => {
     const cx = L + gw * i + gw / 2;
-    bar(cx - bw - 1, m.rev, "var(--g-rev)"); bar(cx + 1, m.dep, "var(--g-dep)");
+    bar(groups[i], cx - bw - 1, m.rev, "var(--g-rev)"); bar(groups[i], cx + 1, m.dep, "var(--g-dep)");
     cum.push([cx, sy(m.cumSaved)]);
-    svgEl("text", { x: cx, y: H - 6, "text-anchor": "middle" }, svg).textContent = monShort(m.month) + (i === 0 || m.month.endsWith("-01") ? " " + m.month.slice(2, 4) : "");
-    const hit = svgEl("rect", { x: L + gw * i, y: T, width: gw, height: H - T - B, fill: "transparent", tabindex: 0 }, svg);
-    const show = () => {
-      tip.innerHTML = `<div class="d">${esc(monFR(m.month))}</div><div class="l"><b>${esc(eur(m.rev))}</b><span><i style="background:var(--g-rev)"></i>Revenus</span></div><div class="l"><b>${esc(eur(m.dep))}</b><span><i style="background:var(--g-dep)"></i>Dépenses</span></div><div class="l"><b class="${m.saved >= 0 ? "pos" : "neg"}">${esc(signed(m.saved))}</b><span>Épargné du mois</span></div><div class="l"><b>${esc(eur(m.cumSaved))}</b><span><i style="background:var(--s-sav)"></i>Cumul</span></div>`;
-      tip.hidden = false; const bwid = box.clientWidth, px = ((L + gw * i + gw) / W) * bwid;
-      tip.style.left = (px + tip.offsetWidth > bwid ? Math.max(0, ((L + gw * i) / W) * bwid - tip.offsetWidth) : px) + "px"; tip.style.top = "4px";
-    };
-    hit.addEventListener("pointerenter", show); hit.addEventListener("focus", show);
-    hit.addEventListener("pointerleave", () => (tip.hidden = true)); hit.addEventListener("blur", () => (tip.hidden = true));
+    svgEl("text", { x: cx, y: H - 6, "text-anchor": "middle", class: "mlbl" }, svg).textContent = monShort(m.month) + (i === 0 || m.month.endsWith("-01") ? " " + m.month.slice(2, 4) : "");
   });
   if (cum.length > 1) svgEl("path", { d: cum.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" "), fill: "none", stroke: "var(--s-sav)", "stroke-width": 2, "stroke-dasharray": "6 4", "pointer-events": "none" }, svg);
   cum.forEach(([x, y]) => svgEl("circle", { cx: x, cy: y, r: 3.5, fill: "var(--s-sav)", stroke: "var(--panel)", "stroke-width": 2, "pointer-events": "none" }, svg));
   // épargné du mois : un point vert (positif) ou rouge (négatif), avec sa valeur
   ms.forEach((m, i) => {
-    const cx = L + gw * i + gw / 2, y = sy(m.saved), col = m.saved >= 0 ? "var(--good)" : "var(--bad)";
-    svgEl("line", { x1: cx - bw - 4, x2: cx + bw + 4, y1: y, y2: y, stroke: col, "stroke-width": 2, "pointer-events": "none" }, svg);
-    svgEl("circle", { cx, cy: y, r: 5, fill: col, stroke: "var(--panel)", "stroke-width": 2, "pointer-events": "none" }, svg);
-    const lbl = svgEl("text", { x: cx + bw + 8, y: y + 4, "text-anchor": "start", style: `font-weight:600;fill:${col}`, "pointer-events": "none" }, svg);
+    const g = groups[i], cx = L + gw * i + gw / 2, y = sy(m.saved), col = m.saved >= 0 ? "var(--good)" : "var(--bad)";
+    svgEl("line", { x1: cx - bw - 4, x2: cx + bw + 4, y1: y, y2: y, stroke: col, "stroke-width": 2, "pointer-events": "none" }, g);
+    svgEl("circle", { cx, cy: y, r: 5, fill: col, stroke: "var(--panel)", "stroke-width": 2, "pointer-events": "none" }, g);
+    const lbl = svgEl("text", { x: cx + bw + 8, y: y + 4, "text-anchor": "start", style: `font-weight:600;fill:${col}`, "pointer-events": "none" }, g);
     lbl.textContent = (m.saved >= 0 ? "+" : "−") + kfmt(Math.abs(m.saved));
   });
+  // glisser le doigt (ou la souris) de mois en mois
+  const hit = svgEl("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent", class: "hit" }, svg);
+  let cur = -1;
+  const show = (i) => {
+    if (i === cur) return; cur = i;
+    groups.forEach((g, k) => g.classList.toggle("dim", i >= 0 && k !== i));
+    if (i < 0) { tip.hidden = true; band.setAttribute("opacity", 0); return; }
+    const m = ms[i];
+    band.setAttribute("x", L + gw * i); band.setAttribute("opacity", 1);
+    tip.innerHTML = `<div class="d">${esc(monFR(m.month))}</div><div class="l"><b>${esc(eur(m.rev))}</b><span><i style="background:var(--g-rev)"></i>Revenus</span></div><div class="l"><b>${esc(eur(m.dep))}</b><span><i style="background:var(--g-dep)"></i>Dépenses</span></div><div class="l"><b class="${m.saved >= 0 ? "pos" : "neg"}">${esc(signed(m.saved))}</b><span>Épargné du mois</span></div><div class="l"><b>${esc(eur(m.cumSaved))}</b><span><i style="background:var(--s-sav)"></i>Cumul</span></div>`;
+    tip.hidden = false; const bwid = box.clientWidth, px = ((L + gw * i + gw) / W) * bwid;
+    tip.style.left = (px + tip.offsetWidth > bwid ? Math.max(0, ((L + gw * i) / W) * bwid - tip.offsetWidth) : px) + "px"; tip.style.top = "4px";
+    buzz();
+  };
+  const idx = (e) => { const r = svg.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W; return Math.max(0, Math.min(ms.length - 1, Math.floor((x - L) / gw))); };
+  hit.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") hit.setPointerCapture(e.pointerId); show(idx(e)); });
+  hit.addEventListener("pointermove", (e) => show(idx(e)));
+  hit.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") show(-1); });
+  svg.setAttribute("tabindex", 0);
+  svg.addEventListener("keydown", (e) => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); show(Math.max(0, Math.min(ms.length - 1, (cur < 0 ? ms.length - 1 : cur) + (e.key === "ArrowRight" ? 1 : -1)))); } });
+  svg.addEventListener("blur", () => show(-1));
 }
+/* petit retour tactile quand la sélection change (Android ; l'iPhone l'ignore) */
+function buzz() { try { if (navigator.vibrate && matchMedia("(pointer:coarse)").matches) navigator.vibrate(6); } catch {} }
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (data && (ui.view === "dash" || ui.view === "pat")) render(); }, 150); });
 
 
@@ -2775,21 +2815,64 @@ function famTable() {
 function drawDonut(list, total) {
   const box = $("#donut"); if (!box) return;
   const S = 170, R = 78, r = 52, cx = S / 2, cy = S / 2;
-  const svg = svgEl("svg", { viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": "Répartition des dépenses par famille" }, box);
-  let a0 = -Math.PI / 2;
-  const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; box.appendChild(tip);
+  const svg = svgEl("svg", { viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": "Répartition des dépenses par famille", class: "donut" + (ui.donutSeen ? "" : " intro"), tabindex: 0 }, box);
+  if (!ui.donutSeen) setTimeout(() => svg.classList.remove("intro"), 1000);
+  ui.donutSeen = true;
+  const p = (rad, ang) => [cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)];
+  const segs = []; let a0 = -Math.PI / 2;
   for (const [f, v] of list) {
-    const a1 = a0 + (v / total) * Math.PI * 2, large = a1 - a0 > Math.PI ? 1 : 0;
-    const p = (rad, ang) => [cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)];
+    const a1 = a0 + (v / total) * Math.PI * 2, large = a1 - a0 > Math.PI ? 1 : 0, mid = (a0 + a1) / 2;
     const [x0, y0] = p(R, a0), [x1, y1] = p(R, a1), [x2, y2] = p(r, a1), [x3, y3] = p(r, a0);
-    const seg = svgEl("path", { d: list.length === 1 ? `M${cx - R} ${cy}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0zM${cx - r} ${cy}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z` : `M${x0} ${y0}A${R} ${R} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${large} 0 ${x3} ${y3}Z`, fill: famColor(f), stroke: "var(--panel)", "stroke-width": 2, "fill-rule": "evenodd", tabindex: 0 }, svg);
-    const show = () => { tip.innerHTML = `<div class="d">${esc(f)}</div><div class="l"><b>${esc(eur(v))}</b><span>${Math.round((v / total) * 100)} %</span></div>`; tip.hidden = false; tip.style.left = "8px"; tip.style.top = "8px"; seg.setAttribute("opacity", 0.85); };
-    seg.addEventListener("pointerenter", show); seg.addEventListener("focus", show);
-    seg.addEventListener("pointerleave", () => { tip.hidden = true; seg.setAttribute("opacity", 1); });
+    const g = svgEl("g", { class: "dseg" }, svg);
+    svgEl("path", { d: list.length === 1 ? `M${cx - R} ${cy}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0zM${cx - r} ${cy}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z` : `M${x0} ${y0}A${R} ${R} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${large} 0 ${x3} ${y3}Z`, fill: famColor(f), stroke: "var(--panel)", "stroke-width": 2, "fill-rule": "evenodd" }, g);
+    segs.push({ f, v, a0, a1, mid, g });
     a0 = a1;
   }
-  const t1 = svgEl("text", { x: cx, y: cy - 2, "text-anchor": "middle", style: "font-size:17px;font-weight:600;fill:var(--ink)" }, svg); t1.textContent = eur0(total);
-  const t2 = svgEl("text", { x: cx, y: cy + 15, "text-anchor": "middle" }, svg); t2.textContent = "dépensés";
+  // centre : le total, ou la famille sous le doigt
+  const t0 = svgEl("text", { x: cx, y: cy - 20, "text-anchor": "middle", class: "dc-n" }, svg);
+  const t1 = svgEl("text", { x: cx, y: cy + 2, "text-anchor": "middle", class: "dc-v" }, svg);
+  const t2 = svgEl("text", { x: cx, y: cy + 19, "text-anchor": "middle", class: "dc-s" }, svg);
+  const rows = $$(".famlist .fam-i");
+  let cur = -1, anim = 0;
+  const count = (to) => { cancelAnimationFrame(anim); const from = parseFloat(t1.dataset.v || to) || 0, t0s = performance.now(); const step = (t) => { const k = Math.min(1, (t - t0s) / 220), e = 1 - Math.pow(1 - k, 3); t1.textContent = eur0(from + (to - from) * e); if (k < 1) anim = requestAnimationFrame(step); else t1.dataset.v = to; }; anim = requestAnimationFrame(step); };
+  const show = (i) => {
+    if (i === cur) return; cur = i;
+    segs.forEach((s, k) => { const on = k === i, d = on ? 7 : 0; s.g.style.transform = `translate(${Math.cos(s.mid) * d}px, ${Math.sin(s.mid) * d}px)`; s.g.classList.toggle("dim", i >= 0 && !on); });
+    rows.forEach((row, k) => row.classList.toggle("on", k === i));
+    if (i < 0) { t0.textContent = ""; count(total); t2.textContent = "dépensés"; return; }
+    const s = segs[i]; t0.textContent = s.f.length > 18 ? s.f.slice(0, 17) + "…" : s.f; count(s.v); t2.textContent = Math.round((s.v / total) * 100) + " % · voir ›";
+    buzz();
+  };
+  t1.textContent = eur0(total); t1.dataset.v = total; t2.textContent = "dépensés";
+  // l'angle du doigt autour du centre désigne la famille : on peut tourner autour du cercle
+  const at = (e) => {
+    const b = svg.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * S - cx, y = ((e.clientY - b.top) / b.height) * S - cy;
+    if (Math.hypot(x, y) < r * 0.55) return "center";
+    let a = Math.atan2(y, x); if (a < -Math.PI / 2) a += Math.PI * 2;
+    return segs.findIndex((s) => a >= s.a0 && a < s.a1);
+  };
+  let down = null;
+  svg.addEventListener("pointerdown", (e) => { const k = at(e); down = { k, x: e.clientX, y: e.clientY, moved: false }; if (e.pointerType !== "mouse") svg.setPointerCapture(e.pointerId); if (k !== "center") show(k); });
+  svg.addEventListener("pointermove", (e) => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.moved = true;
+    if (e.pointerType === "mouse" || down) { const k = at(e); if (k !== "center") show(k); }
+  });
+  svg.addEventListener("pointerup", (e) => {
+    const k = at(e);
+    if (down && !down.moved && k === "center" && cur >= 0) toOps({ fam: segs[cur].f });
+    else if (down && !down.moved && e.pointerType === "mouse" && k !== "center" && k === cur) toOps({ fam: segs[cur].f });
+    down = null;
+  });
+  svg.addEventListener("pointercancel", () => (down = null));
+  svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") show(-1); });
+  svg.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); show((cur + 1) % segs.length); }
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); show((cur - 1 + segs.length) % segs.length); }
+    else if (e.key === "Enter" && cur >= 0) toOps({ fam: segs[cur].f });
+    else if (e.key === "Escape") show(-1);
+  });
+  rows.forEach((row, k) => row.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") show(k); }));
+  const fl = $(".famlist"); if (fl) fl.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") show(-1); });
 }
 function drawFamBars() {
   const box = $("#famBars"); if (!box) return; box.innerHTML = "";
