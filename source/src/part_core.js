@@ -335,6 +335,25 @@ async function importFiles(files) {
   if (!nNew && reports.some((r) => r.kind === "bourse" && r.added)) { dialog("Import terminé", html, [{ label: "Fermer" }, { label: "Voir le portefeuille", primary: true, fn: () => go("bourse") }]); return; }
   dialog("Import terminé", html + (nNew ? `<p class="soft">${nNew} nouvelle${nNew > 1 ? "s" : ""} opération${nNew > 1 ? "s" : ""} à vérifier.</p>` : ""), nNew ? [{ label: "Fermer" }, { label: "Vérifier les nouvelles opérations", primary: true, fn: () => { ui.f = { ...emptyFilter(), srcs: added }; go("ops"); } }] : undefined);
 }
+/* ---------------------------------------------------------------- apparence (jour / nuit), propre à chaque appareil */
+const THEME = {
+  KEY: "ardoise-theme",
+  LABEL: { auto: "Automatique (comme le téléphone)", light: "Jour", dark: "Nuit" },
+  ICON: { auto: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18", light: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4", dark: "M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z" },
+  get() { try { const v = localStorage.getItem(THEME.KEY); return v === "light" || v === "dark" ? v : "auto"; } catch { return "auto"; } },
+  isDark() { const v = THEME.get(); return v === "dark" || (v === "auto" && matchMedia("(prefers-color-scheme: dark)").matches); },
+  set(v) { try { v === "auto" ? localStorage.removeItem(THEME.KEY) : localStorage.setItem(THEME.KEY, v); } catch {} THEME.apply(); if (data) render(); },
+  apply() {
+    const v = THEME.get(), r = document.documentElement;
+    if (v === "auto") r.removeAttribute("data-theme"); else r.setAttribute("data-theme", v);
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = THEME.isDark() ? "#111C52" : "#1A2A70";
+    const b = $("#themeBtn"); if (b) { b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${THEME.ICON[v]}"/></svg>`; b.title = "Apparence : " + THEME.LABEL[v] + " · toucher pour changer"; b.setAttribute("aria-label", b.title); }
+  },
+};
+THEME.apply();
+$("#themeBtn").onclick = () => { const v = THEME.get(), nx = { auto: "light", light: "dark", dark: "auto" }[v]; THEME.set(nx); toast("Apparence : " + THEME.LABEL[nx]); };
+try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => THEME.apply()); } catch {}
+
 $("#importBtn").onclick = () => { if (!data) return toast("Choisis d'abord ton dossier de données."); $("#fileIn").click(); };
 $("#fileIn").onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; importFiles(fs); };
 let dragN = 0;

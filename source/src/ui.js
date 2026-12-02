@@ -638,7 +638,9 @@ function renderSet(main) {
         </div>
       </section>
       <section class="panel pad"><h2>Affichage</h2>
-        <label class="switch" style="margin-top:12px"><input type="checkbox" id="logos"${data.settings.logos ? " checked" : ""}> Afficher les logos des marchands</label>
+        <div class="row" style="margin-top:12px"><span class="soft">Apparence sur cet appareil</span><div class="seg" id="themeSeg">${[["auto", "Auto"], ["light", "Jour"], ["dark", "Nuit"]].map(([k, l]) => `<button type="button" data-th="${k}" class="${THEME.get() === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
+        <p class="sub" style="margin:6px 0 0">Auto suit le réglage jour / nuit de ton téléphone ou de ton PC. Le bouton à côté de l'état de synchronisation, en haut, change aussi l'apparence.</p>
+        <label class="switch" style="margin-top:14px"><input type="checkbox" id="logos"${data.settings.logos ? " checked" : ""}> Afficher les logos des marchands</label>
         <p class="sub" style="margin:6px 0 0">Les logos sont téléchargés depuis internet (service d'icônes de DuckDuckGo) : seul le nom de domaine du marchand est envoyé, jamais tes montants ni tes opérations. Sans cette option, chaque opération montre l'icône de sa catégorie.</p>
         <h2 style="margin-top:18px">Comptes suivis</h2>
         <table class="checks" style="margin-top:8px"><tbody>${subs.map(([id, s]) => `<tr><td>${esc(s.label)}</td><td class="muted">${s.anchor ? `solde de départ ${esc(eur(s.anchor.solde))} au ${esc(dFR(s.anchor.date))}` : "solde de départ inconnu"}</td></tr>`).join("") || `<tr><td class="muted">Aucun relevé importé.</td></tr>`}</tbody></table>
@@ -669,6 +671,7 @@ function renderSet(main) {
   const ch = $("#chg"); if (ch) ch.onclick = pickFolder;
   const sv = $("#svM"); if (sv) sv.onclick = saveManual;
   const op = $("#opM"); if (op) op.onclick = openDataFile;
+  $$("#themeSeg button").forEach((b) => (b.onclick = () => THEME.set(b.dataset.th)));
   $("#logos").onchange = (e) => { data.settings.logos = e.target.checked; after(e.target.checked ? "Logos activés." : "Logos désactivés."); };
   const err = (m) => { if (m) toast(m); else after(); };
   $("#addFam").onclick = () => err(E.addFamily(data, $("#newFam").value));

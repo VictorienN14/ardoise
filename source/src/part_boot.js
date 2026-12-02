@@ -6,7 +6,6 @@ async function boot() {
   if (location.protocol === "https:" && !boot.done) {
     boot.done = true;
     for (const [rel, href] of [["manifest", "manifest.webmanifest"], ["apple-touch-icon", "apple-touch-icon.png"]]) { const l = document.createElement("link"); l.rel = rel; l.href = href; document.head.appendChild(l); }
-    const m = document.createElement("meta"); m.name = "theme-color"; m.content = "#243447"; document.head.appendChild(m);
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   const gh = GH.cfg();

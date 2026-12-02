@@ -4,31 +4,50 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
 <title>Ardoise</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23243447'/%3E%3Cpath d='M9 23.5 15.5 8.5 22 23.5M11.4 18h8.2' fill='none' stroke='%23F4F1E8' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='24.5' cy='24' r='2.4' fill='%231baf7a'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#1A2A70">
+<script>try{var t=localStorage.getItem("ardoise-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231E2F7A'/%3E%3Cpath d='M9 23.5 15.5 8.5 22 23.5M11.4 18h8.2' fill='none' stroke='%23F4F1E8' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='24.5' cy='24' r='2.4' fill='%231baf7a'/%3E%3C/svg%3E">
 <style>
-/* Registre de comptes : papier froid, encre ardoise, chiffres alignés. */
+/* Bleus profonds : bandeau marine dégradé, panneaux clairs le jour, nuit bleu nuit. Choix Auto / Jour / Nuit dans Réglages. */
 :root{
-  --bg:#F3F4F2; --panel:#FFFFFF; --panel2:#F8F9F7; --ink:#18202C; --ink2:#4A5363; --ink3:#7C8494;
-  --line:#E2E4E0; --line2:#ECEEEA; --accent:#2F5D7C; --accent-soft:#E4EDF3; --focus:#2F5D7C;
-  --good:#0F7A3D; --good-soft:#E3F2E8; --warn:#9A5B00; --warn-soft:#FBEFD9; --bad:#B4362E; --bad-soft:#F8E4E1;
-  --s-rev:#2a78d6; --s-dep:#eb6834; --s-pat:#1baf7a; --s-sav:#6250d6; --grid:#E6E8E4;
-  --mute-row:#9AA1AE;
-  --c1:#2a78d6; --c2:#eb6834; --c3:#1baf7a; --c4:#eda100; --c5:#e87ba4; --c6:#008300; --c7:#6250d6; --c0:#8a919e;
+  --bg:#EEF1F8; --panel:#FFFFFF; --panel2:#F5F7FC; --ink:#101A47; --ink2:#46507A; --ink3:#727BA0;
+  --line:#DADFEE; --line2:#E7EBF5; --accent:#2B4DB0; --accent-soft:#E4E9FA; --focus:#2B4DB0;
+  --good:#0F7A3D; --good-soft:#E2F3E8; --warn:#9A5B00; --warn-soft:#FBEFD9; --bad:#B4362E; --bad-soft:#F9E4E2;
+  --s-rev:#2a6fdb; --s-dep:#eb6834; --s-pat:#1baf7a; --s-sav:#6250d6; --grid:#E3E7F2; --mute-row:#9AA2BF;
+  --c1:#2a6fdb; --c2:#eb6834; --c3:#1baf7a; --c4:#eda100; --c5:#e87ba4; --c6:#008300; --c7:#6250d6; --c0:#8a919e;
   --g-rev:#1baf7a; --g-dep:#eb6834;
+  --pri:#1E2F7A; --pri-ink:#FFFFFF;
+  --hd-bg:linear-gradient(115deg,#1A2A70 0%,#24428F 55%,#2E5AAA 100%); --hd-ink:#FFFFFF; --hd-ink2:rgba(255,255,255,.74);
+  --hd-line:rgba(255,255,255,.18); --hd-chip:rgba(255,255,255,.10); --hd-pri:#9AA8E8; --hd-pri-ink:#0E1640;
+  color-scheme:light;
   --font:"Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
   --font-d:"Segoe UI Variable Display","Segoe UI",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,"Cascadia Mono",SFMono-Regular,Menlo,Consolas,monospace;
-  color-scheme:light;
 }
-@media (prefers-color-scheme:dark){:root{
-  --bg:#14181F; --panel:#1B2029; --panel2:#20262F; --ink:#E9ECF1; --ink2:#B3BAC6; --ink3:#848C9A;
-  --line:#2C333E; --line2:#262C36; --accent:#8FB6D3; --accent-soft:#233444; --focus:#8FB6D3;
-  --good:#53C47E; --good-soft:#1C3326; --warn:#E3A848; --warn-soft:#372B17; --bad:#EF7A70; --bad-soft:#3B2220;
-  --s-rev:#3987e5; --s-dep:#d95926; --s-pat:#199e70; --s-sav:#9085e9; --grid:#2A313B; --mute-row:#6E7684;
-  --c1:#3987e5; --c2:#d95926; --c3:#199e70; --c4:#c98500; --c5:#d55181; --c6:#0ca30c; --c7:#9085e9; --c0:#7d8594;
-  --g-rev:#199e70; --g-dep:#d95926;
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#090E2A; --panel:#111840; --panel2:#17204C; --ink:#E8ECFA; --ink2:#AEB6D9; --ink3:#7E88B2;
+  --line:#253063; --line2:#1D2756; --accent:#9AA8E8; --accent-soft:#222C66; --focus:#9AA8E8;
+  --good:#53C47E; --good-soft:#15352E; --warn:#E3A848; --warn-soft:#352A1C; --bad:#EF7A70; --bad-soft:#3A2033;
+  --s-rev:#4C8DF0; --s-dep:#e0652f; --s-pat:#1fae7c; --s-sav:#9085e9; --grid:#212B5C; --mute-row:#666F99;
+  --c1:#4C8DF0; --c2:#e0652f; --c3:#1fae7c; --c4:#d69300; --c5:#e0679a; --c6:#16ad3f; --c7:#9085e9; --c0:#7d86a3;
+  --g-rev:#1fae7c; --g-dep:#e0652f;
+  --pri:#9AA8E8; --pri-ink:#0B1238;
+  --hd-bg:linear-gradient(115deg,#111C52 0%,#18306F 55%,#1F3F88 100%); --hd-ink:#FFFFFF; --hd-ink2:rgba(255,255,255,.70);
+  --hd-line:rgba(255,255,255,.14); --hd-chip:rgba(255,255,255,.08); --hd-pri:#9AA8E8; --hd-pri-ink:#0B1238;
   color-scheme:dark;
 }}
+:root[data-theme="dark"]{
+  --bg:#090E2A; --panel:#111840; --panel2:#17204C; --ink:#E8ECFA; --ink2:#AEB6D9; --ink3:#7E88B2;
+  --line:#253063; --line2:#1D2756; --accent:#9AA8E8; --accent-soft:#222C66; --focus:#9AA8E8;
+  --good:#53C47E; --good-soft:#15352E; --warn:#E3A848; --warn-soft:#352A1C; --bad:#EF7A70; --bad-soft:#3A2033;
+  --s-rev:#4C8DF0; --s-dep:#e0652f; --s-pat:#1fae7c; --s-sav:#9085e9; --grid:#212B5C; --mute-row:#666F99;
+  --c1:#4C8DF0; --c2:#e0652f; --c3:#1fae7c; --c4:#d69300; --c5:#e0679a; --c6:#16ad3f; --c7:#9085e9; --c0:#7d86a3;
+  --g-rev:#1fae7c; --g-dep:#e0652f;
+  --pri:#9AA8E8; --pri-ink:#0B1238;
+  --hd-bg:linear-gradient(115deg,#111C52 0%,#18306F 55%,#1F3F88 100%); --hd-ink:#FFFFFF; --hd-ink2:rgba(255,255,255,.70);
+  --hd-line:rgba(255,255,255,.14); --hd-chip:rgba(255,255,255,.08); --hd-pri:#9AA8E8; --hd-pri-ink:#0B1238;
+  color-scheme:dark;
+}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--font);-webkit-font-smoothing:antialiased}
@@ -39,7 +58,18 @@ button,input,select,textarea{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* barre du haut */
-.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.top{position:sticky;top:0;z-index:20;background:var(--hd-bg);color:var(--hd-ink);box-shadow:0 2px 14px rgba(9,14,42,.18)}
+.top .brand small{color:var(--hd-ink2)}
+.top .store{background:var(--hd-chip);border-color:var(--hd-line);color:var(--hd-ink)}
+.top .store.ok i{background:#5BD08A}
+.top .btn{background:var(--hd-chip);border-color:var(--hd-line);color:var(--hd-ink)}
+.top .btn:hover{border-color:var(--hd-ink2)}
+.top .btn.primary{background:var(--hd-pri);border-color:var(--hd-pri);color:var(--hd-pri-ink);font-weight:600}
+.top .tab{color:var(--hd-ink2)}
+.top .tab.on{color:var(--hd-ink);border-bottom-color:var(--hd-pri)}
+.top .tab:hover{color:var(--hd-ink)}
+.themebtn{appearance:none;width:32px;height:32px;border-radius:9px;border:1px solid var(--hd-line);background:var(--hd-chip);color:var(--hd-ink);display:inline-grid;place-items:center;cursor:pointer;padding:0}
+.themebtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .top-in{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:10px}
 .top-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .brand{font:600 20px/1 var(--font-d);letter-spacing:-.01em;display:flex;align-items:center;gap:9px}
@@ -51,7 +81,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .sp{flex:1}
 .btn{appearance:none;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;cursor:pointer;font-weight:500;font-size:13px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 .btn:hover{border-color:var(--accent)}
-.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.primary{background:var(--pri);color:var(--pri-ink);border-color:var(--pri);font-weight:600}
 .btn.primary:hover{opacity:.9}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--accent);padding:5px 8px}
 .btn.ghost:hover{background:var(--accent-soft)}
@@ -59,7 +89,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn:disabled{opacity:.5;cursor:default}
 .tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
 .tab{appearance:none;background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px 10px;cursor:pointer;color:var(--ink2);font-weight:500;white-space:nowrap}
-.tab.on{color:var(--ink);border-bottom-color:var(--ink)}
+.tab.on{color:var(--ink);border-bottom-color:var(--accent)}
 .tab .badge{margin-left:6px}
 .badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;font-size:11px;line-height:18px;text-align:center;background:var(--warn-soft);color:var(--warn);font-weight:600}
 
@@ -76,7 +106,7 @@ h2{font:600 15px/1.3 var(--font-d);margin:0}
 /* périodes */
 .periods{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
 .chip{appearance:none;border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:5px 12px;cursor:pointer;font-size:13px;color:var(--ink2)}
-.chip.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.chip.on{background:var(--pri);border-color:var(--pri);color:var(--pri-ink)}
 
 /* synthèse du mois : la ligne du registre */
 .ledger{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
@@ -105,7 +135,7 @@ h2{font:600 15px/1.3 var(--font-d);margin:0}
 .legend i.box{height:10px;width:10px;border-radius:2px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .seg button{appearance:none;border:0;background:var(--panel);padding:4px 9px;font-size:12px;cursor:pointer;color:var(--ink2)}
-.seg button.on{background:var(--ink);color:var(--bg)}
+.seg button.on{background:var(--pri);color:var(--pri-ink)}
 .chart{position:relative;width:100%}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
 .chart text{fill:var(--ink3);font-size:11px;font-family:var(--font)}
@@ -377,8 +407,9 @@ body{overflow-x:clip}
 <header class="top">
   <div class="top-in">
     <div class="top-row">
-      <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#243447"/><path d="M9 23.5 15.5 8.5 22 23.5M11.4 18h8.2" fill="none" stroke="#F4F1E8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24.5" cy="24" r="2.4" fill="#1baf7a"/></svg>Ardoise <small id="since"></small></div>
+      <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#FFFFFF" fill-opacity=".14" stroke="#FFFFFF" stroke-opacity=".28"/><path d="M9 23.5 15.5 8.5 22 23.5M11.4 18h8.2" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24.5" cy="24" r="2.4" fill="#1baf7a"/></svg>Ardoise <small id="since"></small></div>
       <button class="store" id="storeChip" type="button" title="Où sont enregistrées tes données"><i></i><span id="storeTxt">Aucun dossier</span></button>
+      <button class="themebtn" id="themeBtn" type="button" title="Apparence" aria-label="Apparence"></button>
       <span class="sp"></span>
       <button class="btn" id="importBtn" type="button">Importer des relevés</button>
       <button class="btn primary" id="exportBtn" type="button">Exporter en Excel</button>
@@ -2170,6 +2201,25 @@ async function importFiles(files) {
   if (!nNew && reports.some((r) => r.kind === "bourse" && r.added)) { dialog("Import terminé", html, [{ label: "Fermer" }, { label: "Voir le portefeuille", primary: true, fn: () => go("bourse") }]); return; }
   dialog("Import terminé", html + (nNew ? `<p class="soft">${nNew} nouvelle${nNew > 1 ? "s" : ""} opération${nNew > 1 ? "s" : ""} à vérifier.</p>` : ""), nNew ? [{ label: "Fermer" }, { label: "Vérifier les nouvelles opérations", primary: true, fn: () => { ui.f = { ...emptyFilter(), srcs: added }; go("ops"); } }] : undefined);
 }
+/* ---------------------------------------------------------------- apparence (jour / nuit), propre à chaque appareil */
+const THEME = {
+  KEY: "ardoise-theme",
+  LABEL: { auto: "Automatique (comme le téléphone)", light: "Jour", dark: "Nuit" },
+  ICON: { auto: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18", light: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4", dark: "M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z" },
+  get() { try { const v = localStorage.getItem(THEME.KEY); return v === "light" || v === "dark" ? v : "auto"; } catch { return "auto"; } },
+  isDark() { const v = THEME.get(); return v === "dark" || (v === "auto" && matchMedia("(prefers-color-scheme: dark)").matches); },
+  set(v) { try { v === "auto" ? localStorage.removeItem(THEME.KEY) : localStorage.setItem(THEME.KEY, v); } catch {} THEME.apply(); if (data) render(); },
+  apply() {
+    const v = THEME.get(), r = document.documentElement;
+    if (v === "auto") r.removeAttribute("data-theme"); else r.setAttribute("data-theme", v);
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = THEME.isDark() ? "#111C52" : "#1A2A70";
+    const b = $("#themeBtn"); if (b) { b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${THEME.ICON[v]}"/></svg>`; b.title = "Apparence : " + THEME.LABEL[v] + " · toucher pour changer"; b.setAttribute("aria-label", b.title); }
+  },
+};
+THEME.apply();
+$("#themeBtn").onclick = () => { const v = THEME.get(), nx = { auto: "light", light: "dark", dark: "auto" }[v]; THEME.set(nx); toast("Apparence : " + THEME.LABEL[nx]); };
+try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => THEME.apply()); } catch {}
+
 $("#importBtn").onclick = () => { if (!data) return toast("Choisis d'abord ton dossier de données."); $("#fileIn").click(); };
 $("#fileIn").onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; importFiles(fs); };
 let dragN = 0;
@@ -2965,7 +3015,9 @@ function renderSet(main) {
         </div>
       </section>
       <section class="panel pad"><h2>Affichage</h2>
-        <label class="switch" style="margin-top:12px"><input type="checkbox" id="logos"${data.settings.logos ? " checked" : ""}> Afficher les logos des marchands</label>
+        <div class="row" style="margin-top:12px"><span class="soft">Apparence sur cet appareil</span><div class="seg" id="themeSeg">${[["auto", "Auto"], ["light", "Jour"], ["dark", "Nuit"]].map(([k, l]) => `<button type="button" data-th="${k}" class="${THEME.get() === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
+        <p class="sub" style="margin:6px 0 0">Auto suit le réglage jour / nuit de ton téléphone ou de ton PC. Le bouton à côté de l'état de synchronisation, en haut, change aussi l'apparence.</p>
+        <label class="switch" style="margin-top:14px"><input type="checkbox" id="logos"${data.settings.logos ? " checked" : ""}> Afficher les logos des marchands</label>
         <p class="sub" style="margin:6px 0 0">Les logos sont téléchargés depuis internet (service d'icônes de DuckDuckGo) : seul le nom de domaine du marchand est envoyé, jamais tes montants ni tes opérations. Sans cette option, chaque opération montre l'icône de sa catégorie.</p>
         <h2 style="margin-top:18px">Comptes suivis</h2>
         <table class="checks" style="margin-top:8px"><tbody>${subs.map(([id, s]) => `<tr><td>${esc(s.label)}</td><td class="muted">${s.anchor ? `solde de départ ${esc(eur(s.anchor.solde))} au ${esc(dFR(s.anchor.date))}` : "solde de départ inconnu"}</td></tr>`).join("") || `<tr><td class="muted">Aucun relevé importé.</td></tr>`}</tbody></table>
@@ -2996,6 +3048,7 @@ function renderSet(main) {
   const ch = $("#chg"); if (ch) ch.onclick = pickFolder;
   const sv = $("#svM"); if (sv) sv.onclick = saveManual;
   const op = $("#opM"); if (op) op.onclick = openDataFile;
+  $$("#themeSeg button").forEach((b) => (b.onclick = () => THEME.set(b.dataset.th)));
   $("#logos").onchange = (e) => { data.settings.logos = e.target.checked; after(e.target.checked ? "Logos activés." : "Logos désactivés."); };
   const err = (m) => { if (m) toast(m); else after(); };
   $("#addFam").onclick = () => err(E.addFamily(data, $("#newFam").value));
@@ -3313,7 +3366,6 @@ async function boot() {
   if (location.protocol === "https:" && !boot.done) {
     boot.done = true;
     for (const [rel, href] of [["manifest", "manifest.webmanifest"], ["apple-touch-icon", "apple-touch-icon.png"]]) { const l = document.createElement("link"); l.rel = rel; l.href = href; document.head.appendChild(l); }
-    const m = document.createElement("meta"); m.name = "theme-color"; m.content = "#243447"; document.head.appendChild(m);
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   const gh = GH.cfg();
