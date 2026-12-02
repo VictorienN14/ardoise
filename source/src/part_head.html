@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
 <title>Ardoise</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23243447'/%3E%3Cpath d='M9 23.5 15.5 8.5 22 23.5M11.4 18h8.2' fill='none' stroke='%23F4F1E8' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='24.5' cy='24' r='2.4' fill='%231baf7a'/%3E%3C/svg%3E">
 <style>
@@ -97,7 +97,7 @@ h2{font:600 15px/1.3 var(--font-d);margin:0}
 .dot.warn{background:var(--warn)} .dot.good{background:var(--good)} .dot.bad{background:var(--bad)} .dot.info{background:var(--accent)}
 
 .cols{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px}
-@media (max-width:900px){.cols{grid-template-columns:1fr}}
+@media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 .chart-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
@@ -257,7 +257,7 @@ tr.mark td{padding:6px 10px;background:var(--good-soft);color:var(--good);font-s
 .cat2 .cd{text-align:right;font-size:11.5px;font-variant-numeric:tabular-nums}
 @media (max-width:560px){.cat2{grid-template-columns:26px minmax(0,1fr) 5rem}.cat2 .bar,.cat2 .cd{display:none}}
 .cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-@media (max-width:900px){.cols2{grid-template-columns:1fr}}
+@media (max-width:900px){.cols2{grid-template-columns:minmax(0,1fr)}}
 /* synthèse */
 .syn{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .syn th,.syn td{padding:7px 10px;border-bottom:1px solid var(--line2);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
@@ -318,6 +318,59 @@ tr.mark td{padding:6px 10px;background:var(--good-soft);color:var(--good);font-s
 .sumgrid th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);font-weight:600;background:var(--panel2)}
 .sumgrid td:first-child,.sumgrid th:first-child{text-align:left;font-weight:600}
 .sumgrid tr.big td{font-size:15px;font-weight:700;background:var(--good-soft)}
+
+/* téléphone : la page tient dans la largeur de l'écran, on ne fait que descendre */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow-x:clip}
+.phone-only{display:none}
+@media (pointer:coarse){input,select,textarea{font-size:16px!important}}
+@media (max-width:640px){
+  .phone-only{display:flex}
+  .ph-hide{display:none!important}
+  main{padding-top:14px}
+  .panel.pad{padding:14px}
+  /* tableaux mois par mois : une seule colonne de mois à la fois */
+  .ftab,.sumgrid,.syn{font-size:12.5px}
+  .ftab th,.ftab td,.sumgrid th,.sumgrid td,.syn th,.syn td{padding:7px 6px}
+  .ftab td:first-child,.sumgrid td:first-child{white-space:normal}
+  .syn td:first-child,.syn th:first-child{min-width:0;max-width:none;width:56%}
+  .syn tr.scat td:first-child{padding-left:26px}
+  .syn tr.op td:first-child{padding-left:30px}
+  .syn .av.sm{display:none}
+  /* opérations en cartes */
+  table.ops{min-width:0;display:block}
+  table.ops thead{display:none}
+  table.ops tbody{display:block}
+  .ops tr.main{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:"v l l a" "v c t d";gap:8px 8px;align-items:center;padding:11px 10px 11px 6px;border-bottom:1px solid var(--line2)}
+  .ops tr.main td{padding:0;border:0;background:none!important}
+  .ops tr.main:hover{background:var(--panel2)}
+  .ops tr.toclass{box-shadow:inset 3px 0 0 var(--warn)}
+  .ops tr.toclass td:first-child{box-shadow:none}
+  .ops tr.main td:nth-child(1){grid-area:v;align-self:start}
+  .ops tr.main td:nth-child(2){grid-area:d;text-align:right}
+  .ops tr.main td:nth-child(3){grid-area:l}
+  .ops tr.main td:nth-child(4){grid-area:a;align-self:start}
+  .ops tr.main td:nth-child(5){grid-area:c}
+  .ops tr.main td:nth-child(6){grid-area:t}
+  .ops tr.main td select{width:100%;max-width:none}
+  .ops tr.mark,.ops tr.detail{display:block}
+  .ops tr.mark td,.ops tr.detail td{display:block}
+  .detail-grid{grid-template-columns:minmax(0,1fr)}
+  /* autres tableaux en fiches */
+  table.stack{min-width:0!important;display:block}
+  table.stack thead{display:none}
+  table.stack tbody{display:block}
+  table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 14px;padding:12px 2px;border-bottom:1px solid var(--line2)}
+  table.stack td{display:block;padding:0!important;border:0!important;text-align:left!important;white-space:normal!important;min-width:0}
+  table.stack td::before{content:attr(data-l);display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);font-weight:600;margin-bottom:2px}
+  table.stack td[data-l=""]::before,table.stack td:not([data-l])::before,table.stack td:first-child::before{display:none}
+  table.stack td:first-child,table.stack td[colspan]{grid-column:1/-1}
+  table.stack td:empty{display:none}
+  .assets.stack td:last-child{grid-column:1/-1}
+  .assets input,.pf input{max-width:100%}
+  .checks td,.checks th{padding:6px 4px;font-size:12px}
+  .checks td{overflow-wrap:anywhere}
+}
 </style>
 </head>
 <body>

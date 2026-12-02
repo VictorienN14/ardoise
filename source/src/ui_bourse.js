@@ -35,7 +35,7 @@ function renderBourse(main) {
     <section class="panel pad" style="margin-top:14px">
       <div class="chart-head"><div><h2>Mes positions</h2><div class="sub">${(() => { const d = PF.open.map((p) => p.priceDate).filter(Boolean).sort().pop(); return d ? "Cours du " + esc(dFR(d.slice(0, 10))) : "Aucun cours pour l'instant"; })()} · cours modifiable à la main, ou mis à jour automatiquement avec une clé gratuite</div></div>
         <div class="row"><button class="btn small" id="mkSet" type="button">${key ? "Clé de cours : configurée" : "Configurer les cours automatiques"}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button">Actualiser les cours</button>` : ""}</div></div>
-      <div class="tablewrap"><table class="pf"><thead><tr><th>Valeur</th><th>Compte</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- value</th><th>Poids</th><th>Dividende</th><th>Code</th></tr></thead><tbody>
+      <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Compte</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- value</th><th>Poids</th><th>Dividende</th><th>Code</th></tr></thead><tbody>
       ${PF.list.filter((p) => p.qty > 1e-9).map((p) => `<tr>
         <td><div class="opcell"><span class="av sm" style="--fc:var(${p.line.kind === "ETF" ? "--c7" : "--c1"})">${ic(p.line.kind === "ETF" ? "piggy" : "tag")}</span><div><span class="nm">${esc(p.name)}</span><div class="sub">${esc(p.line.kind || "")} · ${esc(p.isin)}${lineLinks(p)}</div></div></div></td>
         <td>${esc(p.account)}</td><td>${esc(String(p.qty).replace(".", ","))}</td><td>${p.pru != null ? esc(eur(p.pru)) : "–"}</td>
@@ -48,7 +48,7 @@ function renderBourse(main) {
       </tbody></table></div>
     </section>
     <div class="grid" style="margin-top:14px">
-      <section class="panel pad"><h2>Historique des ordres</h2><div class="tablewrap" style="margin-top:8px"><table class="pf" style="min-width:640px"><thead><tr><th>Valeur</th><th>Date</th><th>Sens</th><th>Quantité</th><th>Cours</th><th>Frais</th><th>Net</th><th>Plus-value</th></tr></thead><tbody>
+      <section class="panel pad"><h2>Historique des ordres</h2><div class="tablewrap" style="margin-top:8px"><table class="pf stack" style="min-width:640px"><thead><tr><th>Valeur</th><th>Date</th><th>Sens</th><th>Quantité</th><th>Cours</th><th>Frais</th><th>Net</th><th>Plus-value</th></tr></thead><tbody>
         ${P.orders.slice().reverse().map((o) => `<tr><td>${esc(o.name)}<div class="sub">${esc(o.account)} · ${esc(o.broker || "")}</div></td><td>${esc(dFR(o.date))}</td><td><span class="side ${o.side === "achat" ? "a" : "v"}">${o.side}</span></td><td>${esc(String(o.qty).replace(".", ","))}</td><td>${esc(eur(o.price))}</td><td>${esc(eur(o.commission + o.frais))}</td><td>${esc(eur(o.net))}</td><td class="${o.realized == null ? "muted" : o.realized >= 0 ? "pos" : "neg"}">${o.side === "vente" ? (o.realized == null ? "achat inconnu" : esc(signed(o.realized))) : ""}</td></tr>`).join("")}
         ${P.start.map((s) => `<tr><td>${esc(s.name)}<div class="sub">${esc(s.account)} · position de départ</div></td><td>${esc(dFR(s.date))}</td><td><span class="side a">départ</span></td><td>${esc(String(s.qty).replace(".", ","))}</td><td>${esc(eur(s.pru))}</td><td></td><td>${esc(eur(s.qty * s.pru))}</td><td><button class="btn ghost small" data-start="${esc(s.account + "|" + s.isin)}" type="button">Modifier</button></td></tr>`).join("")}
       </tbody></table></div></section>

@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
 <title>Ardoise</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23243447'/%3E%3Cpath d='M9 23.5 15.5 8.5 22 23.5M11.4 18h8.2' fill='none' stroke='%23F4F1E8' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='24.5' cy='24' r='2.4' fill='%231baf7a'/%3E%3C/svg%3E">
 <style>
@@ -97,7 +97,7 @@ h2{font:600 15px/1.3 var(--font-d);margin:0}
 .dot.warn{background:var(--warn)} .dot.good{background:var(--good)} .dot.bad{background:var(--bad)} .dot.info{background:var(--accent)}
 
 .cols{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:14px}
-@media (max-width:900px){.cols{grid-template-columns:1fr}}
+@media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 .chart-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink2)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
@@ -257,7 +257,7 @@ tr.mark td{padding:6px 10px;background:var(--good-soft);color:var(--good);font-s
 .cat2 .cd{text-align:right;font-size:11.5px;font-variant-numeric:tabular-nums}
 @media (max-width:560px){.cat2{grid-template-columns:26px minmax(0,1fr) 5rem}.cat2 .bar,.cat2 .cd{display:none}}
 .cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-@media (max-width:900px){.cols2{grid-template-columns:1fr}}
+@media (max-width:900px){.cols2{grid-template-columns:minmax(0,1fr)}}
 /* synthèse */
 .syn{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .syn th,.syn td{padding:7px 10px;border-bottom:1px solid var(--line2);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
@@ -318,6 +318,59 @@ tr.mark td{padding:6px 10px;background:var(--good-soft);color:var(--good);font-s
 .sumgrid th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);font-weight:600;background:var(--panel2)}
 .sumgrid td:first-child,.sumgrid th:first-child{text-align:left;font-weight:600}
 .sumgrid tr.big td{font-size:15px;font-weight:700;background:var(--good-soft)}
+
+/* téléphone : la page tient dans la largeur de l'écran, on ne fait que descendre */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow-x:clip}
+.phone-only{display:none}
+@media (pointer:coarse){input,select,textarea{font-size:16px!important}}
+@media (max-width:640px){
+  .phone-only{display:flex}
+  .ph-hide{display:none!important}
+  main{padding-top:14px}
+  .panel.pad{padding:14px}
+  /* tableaux mois par mois : une seule colonne de mois à la fois */
+  .ftab,.sumgrid,.syn{font-size:12.5px}
+  .ftab th,.ftab td,.sumgrid th,.sumgrid td,.syn th,.syn td{padding:7px 6px}
+  .ftab td:first-child,.sumgrid td:first-child{white-space:normal}
+  .syn td:first-child,.syn th:first-child{min-width:0;max-width:none;width:56%}
+  .syn tr.scat td:first-child{padding-left:26px}
+  .syn tr.op td:first-child{padding-left:30px}
+  .syn .av.sm{display:none}
+  /* opérations en cartes */
+  table.ops{min-width:0;display:block}
+  table.ops thead{display:none}
+  table.ops tbody{display:block}
+  .ops tr.main{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:"v l l a" "v c t d";gap:8px 8px;align-items:center;padding:11px 10px 11px 6px;border-bottom:1px solid var(--line2)}
+  .ops tr.main td{padding:0;border:0;background:none!important}
+  .ops tr.main:hover{background:var(--panel2)}
+  .ops tr.toclass{box-shadow:inset 3px 0 0 var(--warn)}
+  .ops tr.toclass td:first-child{box-shadow:none}
+  .ops tr.main td:nth-child(1){grid-area:v;align-self:start}
+  .ops tr.main td:nth-child(2){grid-area:d;text-align:right}
+  .ops tr.main td:nth-child(3){grid-area:l}
+  .ops tr.main td:nth-child(4){grid-area:a;align-self:start}
+  .ops tr.main td:nth-child(5){grid-area:c}
+  .ops tr.main td:nth-child(6){grid-area:t}
+  .ops tr.main td select{width:100%;max-width:none}
+  .ops tr.mark,.ops tr.detail{display:block}
+  .ops tr.mark td,.ops tr.detail td{display:block}
+  .detail-grid{grid-template-columns:minmax(0,1fr)}
+  /* autres tableaux en fiches */
+  table.stack{min-width:0!important;display:block}
+  table.stack thead{display:none}
+  table.stack tbody{display:block}
+  table.stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 14px;padding:12px 2px;border-bottom:1px solid var(--line2)}
+  table.stack td{display:block;padding:0!important;border:0!important;text-align:left!important;white-space:normal!important;min-width:0}
+  table.stack td::before{content:attr(data-l);display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);font-weight:600;margin-bottom:2px}
+  table.stack td[data-l=""]::before,table.stack td:not([data-l])::before,table.stack td:first-child::before{display:none}
+  table.stack td:first-child,table.stack td[colspan]{grid-column:1/-1}
+  table.stack td:empty{display:none}
+  .assets.stack td:last-child{grid-column:1/-1}
+  .assets input,.pf input{max-width:100%}
+  .checks td,.checks th{padding:6px 4px;font-size:12px}
+  .checks td{overflow-wrap:anywhere}
+}
 </style>
 </head>
 <body>
@@ -2325,7 +2378,16 @@ $("#tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab")
 $("#storeChip").onclick = () => { if (data) go("set"); else render(); };
 const isToClass = (t) => t.cat === E.UNCLASSED && !(t.type === "interne" || t.type === "epargne");
 
+/* sur téléphone, les tableaux .stack deviennent des fiches : chaque case reprend le titre de sa colonne */
+function stackLabels(root) {
+  for (const tb of root.querySelectorAll("table.stack")) {
+    const hs = [...tb.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+    for (const tr of tb.querySelectorAll("tbody tr")) [...tr.children].forEach((td, i) => { if (!td.hasAttribute("data-l")) td.setAttribute("data-l", td.colSpan > 1 ? "" : hs[i] || ""); });
+  }
+}
+let _stackObs = null;
 function render() {
+  if (!_stackObs && window.MutationObserver) { _stackObs = new MutationObserver(() => stackLabels($("#main"))); _stackObs.observe($("#main"), { childList: true, subtree: true }); }
   const main = $("#main");
   $("#tabs").hidden = !data;
   $("#importBtn").hidden = !data; $("#exportBtn").hidden = !data;
@@ -2438,15 +2500,16 @@ function renderDash(main) {
 
 function famTable() {
   const ms = C.months.slice(-6), famsD = E.fams(data).filter((f) => f.kind === "dep" && C.months.some((m) => Math.abs(m.fams[f.name] || 0) > 0.004));
-  const cell = (v, prev) => {
+  const cell = (v, prev, cls) => {
     let arrow = "";
     if (prev != null && Math.abs(prev) > 1 && Math.abs(v - prev) / Math.abs(prev) >= 0.1) arrow = v > prev ? `<span class="dl neg">▲</span>` : `<span class="dl pos">▼</span>`;
-    return `<td>${Math.abs(v) < 0.5 ? `<span class="muted">–</span>` : esc(eur0(v)) + arrow}</td>`;
+    return `<td${cls || ""}>${Math.abs(v) < 0.5 ? `<span class="muted">–</span>` : esc(eur0(v)) + arrow}</td>`;
   };
   const avg = (f) => C.months.reduce((s, m) => s + (m.fams[f] || 0), 0) / C.months.length;
-  return `<table class="ftab"><thead><tr><th>Famille</th>${ms.map((m) => `<th>${esc(monShort(m.month))}</th>`).join("")}<th>Moy.</th></tr></thead><tbody>
-    ${famsD.map((f) => `<tr data-famrow="${esc(f.name)}" style="cursor:pointer"><td><span class="opcell"><span class="famdot" style="background:var(--c${f.slot})"></span>${esc(f.name)}</span></td>${ms.map((m, i) => { const all = C.months.indexOf(m); return cell(m.fams[f.name] || 0, all > 0 ? C.months[all - 1].fams[f.name] || 0 : null); }).join("")}<td class="muted">${esc(eur0(avg(f.name)))}</td></tr>`).join("")}
-    <tr class="t"><td>Total</td>${ms.map((m) => `<td>${esc(eur0(m.dep))}</td>`).join("")}<td>${esc(eur0(C.months.reduce((s, m) => s + m.dep, 0) / C.months.length))}</td></tr></tbody></table>`;
+  const old = (i) => (i < ms.length - 2 ? ` class="ph-hide"` : "");
+  return `<table class="ftab"><thead><tr><th>Famille</th>${ms.map((m, i) => `<th${old(i)}>${esc(monShort(m.month))}</th>`).join("")}<th>Moy.</th></tr></thead><tbody>
+    ${famsD.map((f) => `<tr data-famrow="${esc(f.name)}" style="cursor:pointer"><td><span class="opcell"><span class="famdot" style="background:var(--c${f.slot})"></span>${esc(f.name)}</span></td>${ms.map((m, i) => { const all = C.months.indexOf(m); return cell(m.fams[f.name] || 0, all > 0 ? C.months[all - 1].fams[f.name] || 0 : null, old(i)); }).join("")}<td class="muted">${esc(eur0(avg(f.name)))}</td></tr>`).join("")}
+    <tr class="t"><td>Total</td>${ms.map((m, i) => `<td${old(i)}>${esc(eur0(m.dep))}</td>`).join("")}<td>${esc(eur0(C.months.reduce((s, m) => s + m.dep, 0) / C.months.length))}</td></tr></tbody></table>`;
 }
 function drawDonut(list, total) {
   const box = $("#donut"); if (!box) return;
@@ -2509,19 +2572,21 @@ function renderSyn(main) {
     if (r.rev) { (byCatRev[r.cat] = byCatRev[r.cat] || []).push(r); }
   }
   const curM = todayISO().slice(0, 7);
-  const cells = (vals, cls) => vals.map((v, i) => `<td class="${Math.abs(v) < 0.005 ? "z" : ""} ${ms[i] && ms[i].month === curM ? "cur" : ""} ${cls || ""}">${Math.abs(v) < 0.005 ? "–" : esc(eur0(v))}</td>`).join("");
+  if (!ms.some((m) => m.month === ui.synM)) ui.synM = (ms.find((m) => m.month === curM) || ms[nM - 1] || {}).month;
+  const sel = ms.findIndex((m) => m.month === ui.synM), hid = (i) => (i === sel ? "" : " ph-hide");
+  const cells = (vals, cls) => vals.map((v, i) => `<td class="${Math.abs(v) < 0.005 ? "z" : ""} ${ms[i] && ms[i].month === curM ? "cur" : ""} ${cls || ""}${hid(i)}">${Math.abs(v) < 0.005 ? "–" : esc(eur0(v))}</td>`).join("");
   const tot = (vals) => vals.reduce((s, v) => s + v, 0);
-  const rowVals = (vals, extra) => cells(vals) + `<td><b>${esc(eur0(tot(vals)))}</b></td><td>${esc(eur0(tot(vals) / nM))}</td>` + (extra || "");
+  const rowVals = (vals, extra) => cells(vals) + `<td class="ph-hide"><b>${esc(eur0(tot(vals)))}</b></td><td>${esc(eur0(tot(vals) / nM))}</td>` + (extra || "");
   const open = (k) => ui.synAll || ui.synOpen.has(k);
-  const opRows = (list, key, isRev) => !open(key) ? "" : list.slice().sort((a, b) => (a.t.date < b.t.date ? -1 : 1)).map((r) => `<tr class="op" data-op="${r.t.id}"><td><span class="lab">${esc(dShort(r.t.date))} · ${esc(r.t.label)}${r.t.group ? ` <span class="tag link">lié</span>` : ""}</span></td>${ms.map((m) => `<td>${m.month === r.month ? esc(eur(isRev ? r.rev : r.dep)) : ""}</td>`).join("")}<td></td><td></td></tr>`).join("");
+  const opRows = (list, key, isRev) => !open(key) ? "" : list.slice().sort((a, b) => (a.t.date < b.t.date ? -1 : 1)).map((r) => `<tr class="op${r.month === ui.synM ? "" : " ph-hide"}" data-op="${r.t.id}"><td><span class="lab">${esc(dShort(r.t.date))} · ${esc(r.t.label)}${r.t.group ? ` <span class="tag link">lié</span>` : ""}</span></td>${ms.map((m, i) => `<td class="${hid(i)}">${m.month === r.month ? esc(eur(isRev ? r.rev : r.dep)) : ""}</td>`).join("")}<td class="ph-hide"></td><td></td></tr>`).join("");
   let html = "";
   // revenus
   const revCats = [...new Set(ms.flatMap((m) => Object.keys(m.revCats)))].sort((a, b) => a.localeCompare(b, "fr"));
-  html += `<tr class="sec"><td>Revenus</td>${ms.map(() => "<td></td>").join("")}<td></td><td></td></tr>`;
+  html += `<tr class="sec"><td>Revenus</td>${ms.map((m, i) => `<td class="${hid(i)}"></td>`).join("")}<td class="ph-hide"></td><td></td></tr>`;
   for (const c of revCats) { const k = "r:" + c; html += `<tr class="scat ${open(k) ? "open" : ""}" data-k="${esc(k)}"><td><span class="lab"><span class="chev">${ic("chev")}</span>${esc(c)}</span></td>${rowVals(ms.map((m) => m.revCats[c] || 0))}</tr>` + opRows(byCatRev[c] || [], k, true); }
   html += `<tr class="tot"><td>Total revenus</td>${rowVals(ms.map((m) => m.rev))}</tr>`;
   // dépenses
-  html += `<tr class="sec"><td>Dépenses réelles</td>${ms.map(() => "<td></td>").join("")}<td></td><td></td></tr>`;
+  html += `<tr class="sec"><td>Dépenses réelles</td>${ms.map((m, i) => `<td class="${hid(i)}"></td>`).join("")}<td class="ph-hide"></td><td></td></tr>`;
   for (const f of E.fams(data).filter((x) => x.kind === "dep")) {
     const catsF = E.cats(data).filter((c) => c.family === f.name).map((c) => c.name).filter((c) => ms.some((m) => Math.abs(m.cats[c] || 0) > 0.004)).sort((a, b) => a.localeCompare(b, "fr"));
     if (!catsF.length) continue;
@@ -2533,11 +2598,11 @@ function renderSyn(main) {
   html += `<tr class="res"><td>Épargné (revenus − dépenses)</td>${rowVals(ms.map((m) => m.saved))}</tr>`;
 
   const totRev = tot(ms.map((m) => m.rev)), totSav = tot(ms.map((m) => m.saved));
-  const sumRow = (label, vals, fmt, cls) => `<tr class="${cls || ""}"><td>${label}</td>${vals.map((v, i) => `<td class="${ms[i] && ms[i].month === curM ? "cur" : ""}">${fmt(v)}</td>`).join("")}</tr>`;
+  const sumRow = (label, vals, fmt, cls) => `<tr class="${cls || ""}"><td>${label}</td>${vals.map((v, i) => `<td class="${ms[i] && ms[i].month === curM ? "cur" : ""}${i < nM ? hid(i) : i === nM ? " ph-hide" : ""}">${fmt(v)}</td>`).join("")}</tr>`;
   const money = (v) => (v == null ? "–" : esc(eur0(v)));
   const pct = (v) => (v == null ? "–" : Math.round(v * 100) + " %");
   const sgn = (v) => `<span class="${v >= 0 ? "pos" : "neg"}">${esc((v >= 0 ? "+" : "−") + eur0(Math.abs(v)))}</span>`;
-  const summary = `<table class="sumgrid"><thead><tr><th></th>${ms.map((m) => `<th>${esc(monShort(m.month))} ${m.month.slice(2, 4)}</th>`).join("")}<th>Total</th><th>Moy. / mois</th></tr></thead><tbody>
+  const summary = `<table class="sumgrid"><thead><tr><th></th>${ms.map((m, i) => `<th class="${hid(i)}">${esc(monShort(m.month))} ${m.month.slice(2, 4)}</th>`).join("")}<th class="ph-hide">Total</th><th>Moy. / mois</th></tr></thead><tbody>
     ${sumRow("Revenus réels", [...ms.map((m) => m.rev), totRev, totRev / nM], money)}
     ${sumRow("Dépenses réelles", [...ms.map((m) => m.dep), tot(ms.map((m) => m.dep)), tot(ms.map((m) => m.dep)) / nM], money)}
     ${sumRow("Épargné", [...ms.map((m) => m.saved), totSav, totSav / nM], sgn, "big")}
@@ -2548,15 +2613,17 @@ function renderSyn(main) {
   </tbody></table>`;
   main.innerHTML = `
     <h2 style="margin-bottom:10px">Synthèse de mes comptes</h2>
+    <div class="periods phone-only" id="synMonths">${ms.map((m) => `<button class="chip ${m.month === ui.synM ? "on" : ""}" data-sm="${m.month}" type="button">${esc(monFR(m.month))}</button>`).join("")}</div>
     <div class="panel tablewrap" style="margin-bottom:22px">${summary}</div>
     <div class="optbar"><h2 style="margin-right:auto">Le détail</h2>
       <button class="btn small" id="synAll" type="button">${ui.synAll ? "Tout replier" : "Tout déplier"}</button></div>
     <p class="sub" style="margin:-4px 0 12px">Clique sur une famille pour voir ses catégories, puis sur une catégorie pour voir ses opérations. Une opération ouvre son détail.</p>
     <div class="panel tablewrap">
-      <table class="syn"><thead><tr><th>Intitulés</th>${ms.map((m) => `<th>${esc(monShort(m.month))} ${m.month.slice(2, 4)}</th>`).join("")}<th>Total</th><th>Moy. / mois</th></tr></thead><tbody>${html}</tbody></table>
+      <table class="syn"><thead><tr><th>Intitulés</th>${ms.map((m, i) => `<th class="${hid(i)}">${esc(monShort(m.month))} ${m.month.slice(2, 4)}</th>`).join("")}<th class="ph-hide">Total</th><th>Moy. / mois</th></tr></thead><tbody>${html}</tbody></table>
     </div>`;
+  $$("#synMonths .chip").forEach((b) => (b.onclick = () => { ui.synM = b.dataset.sm; const y = window.scrollY; renderSyn(main); window.scrollTo({ top: y }); }));
   $("#synAll").onclick = () => { ui.synAll = !ui.synAll; if (!ui.synAll) ui.synOpen = new Set(); renderSyn(main); };
-  main.querySelector("tbody").addEventListener("click", (e) => {
+  main.querySelector("table.syn tbody").addEventListener("click", (e) => {
     const op = e.target.closest("tr.op");
     if (op) { const t = data.tx.find((x) => x.id === op.dataset.op); ui.f = { ...emptyFilter(), q: t.label }; ui.open = t.id; ui.view = "ops"; render(); return; }
     const tr = e.target.closest("tr[data-k]"); if (!tr) return;
@@ -2826,13 +2893,13 @@ function renderPat(main) {
     </section>
     <section class="panel pad" style="margin-top:14px">
       <div class="chart-head"><div><h2>Mes actifs</h2><div class="sub">Comment ça marche : les comptes courants suivent tes relevés. Pour un livret, saisis une valeur de départ (idéalement au ${esc(dFR(E.util.isoAdd(data.startDate, -1)))}) : chaque virement vers ou depuis ce livret s'y ajoute tout seul ; il suffit d'ajouter une valeur une fois par an, après le versement des intérêts. Pour le PEA, le compte-titres, l'assurance vie et la crypto, la valeur bouge avec les marchés : saisis la valeur affichée dans l'appli une fois par mois.</div></div></div>
-      <div class="tablewrap"><table class="assets"><thead><tr><th>Actif</th><th>Établissement</th><th style="text-align:right">Valeur</th><th>Mettre à jour</th></tr></thead><tbody>
+      <div class="tablewrap"><table class="assets stack"><thead><tr><th>Actif</th><th>Établissement</th><th style="text-align:right">Valeur</th><th>Mettre à jour</th></tr></thead><tbody>
       ${A.map((a) => `<tr><td><div class="opcell"><span class="av sm" style="--fc:var(${KIND_VAR[a.kind]})">${ic({ courant: "bank", epargne: "piggy", bourse: "tag", crypto: "bolt", av: "doc" }[a.kind])}</span><div><b>${esc(a.name)}</b><div class="sub">${a.fromStatements ? "Solde recalculé depuis tes relevés" : a.lastVal ? `Valeur saisie au ${esc(dFR(a.lastVal.date))} : ${esc(eur(a.lastVal.value))}${a.flowsSince ? ` · versements depuis ${esc(signed(a.flowsSince))}` : ""}` : a.flowsSince ? `Versements suivis ${esc(signed(a.flowsSince))} · valeur à saisir` : "Valeur à saisir"}</div></div></div></td>
         <td class="soft">${esc(a.bank)}</td><td class="v">${esc(eur(a.value))}</td>
         <td>${a.fromStatements ? `<span class="muted">automatique</span>` : `<div class="row"><input type="number" step="0.01" inputmode="decimal" placeholder="Valeur" data-av="${a.id}" aria-label="Valeur de ${esc(a.name)}"><input type="date" value="${todayISO()}" data-ad="${a.id}" aria-label="Date"><button class="btn small" data-as="${a.id}" type="button">Enregistrer</button></div>`}</td></tr>`).join("")}
       </tbody></table></div>
     </section>
-    ${data.valuations.length ? `<section class="panel pad" style="margin-top:14px"><h2>Historique des valorisations</h2><div class="tablewrap"><table class="assets"><tbody>${data.valuations.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((v) => `<tr><td>${esc(dFR(v.date))}</td><td>${esc((data.assets.find((a) => a.id === v.asset) || {}).name || v.asset)}</td><td class="v">${esc(eur(v.value))}</td><td><button class="btn ghost small" data-vdel="${esc(v.asset + "|" + v.date)}" type="button">Supprimer</button></td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
+    ${data.valuations.length ? `<section class="panel pad" style="margin-top:14px"><h2>Historique des valorisations</h2><div class="tablewrap"><table class="assets stack"><tbody>${data.valuations.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((v) => `<tr><td>${esc(dFR(v.date))}</td><td>${esc((data.assets.find((a) => a.id === v.asset) || {}).name || v.asset)}</td><td class="v">${esc(eur(v.value))}</td><td><button class="btn ghost small" data-vdel="${esc(v.asset + "|" + v.date)}" type="button">Supprimer</button></td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
   $$("[data-as]").forEach((b) => (b.onclick = () => {
     const id = b.dataset.as, v = parseFloat(String($(`[data-av="${id}"]`).value).replace(",", ".")), d = $(`[data-ad="${id}"]`).value;
     if (!Number.isFinite(v) || !d) return toast("Saisis une valeur et une date.");
@@ -2860,7 +2927,7 @@ function drawPatArea() {
     svgEl("path", { d, fill: `var(${KIND_VAR[k]})`, "fill-opacity": 0.8, stroke: "var(--panel)", "stroke-width": 1 }, svg);
     top.forEach((v, i) => (base[i] = v));
   }
-  const step = Math.max(1, Math.ceil(pts.length / 7));
+  const step = Math.max(1, Math.ceil(pts.length / (W < 520 ? 4 : 7)));
   pts.forEach((p, i) => { if (i % step === 0 && pts.length - 1 - i > step * 0.85) svgEl("text", { x: sx(i), y: H - 6, "text-anchor": i === 0 ? "start" : "middle" }, svg).textContent = dShort(p.date); });
   svgEl("text", { x: sx(pts.length - 1), y: H - 6, "text-anchor": "end" }, svg).textContent = dShort(pts[pts.length - 1].date);
   const tip = document.createElement("div"); tip.className = "tip"; tip.hidden = true; box.appendChild(tip);
@@ -2913,7 +2980,7 @@ function renderSet(main) {
         <div class="cm-list">${cs.map((c) => `<div class="cm-row"><span class="av sm" style="--fc:var(--c${f.slot})">${ic(c.icon || f.icon)}</span><span>${esc(c.name)}<span class="n">${used[c.name] || 0} op.</span></span>${c.name === E.UNCLASSED || f.kind === "neutre" ? `<span></span>` : `<div class="row"><button class="btn ghost small" data-cren="${esc(c.name)}" type="button">Renommer</button><select class="inl" data-cmove="${esc(c.name)}" aria-label="Famille de ${esc(c.name)}">${famSel(f.name)}</select><button class="btn ghost small" data-cdel="${esc(c.name)}" type="button">Supprimer…</button></div>`}</div>`).join("")}</div></div>`; }).join("")}
     </section>
     <section class="panel pad" style="margin-top:14px"><h2>Contrôle des soldes</h2><p class="sub" style="margin:4px 0 10px">Le solde recalculé à partir de tes opérations, comparé au solde imprimé sur chaque relevé.</p>
-      <div class="tablewrap"><table class="checks"><thead><tr><th>Date</th><th>Compte</th><th class="r">Relevé</th><th class="r">Recalculé</th><th></th></tr></thead><tbody>
+      <div class="tablewrap"><table class="checks stack"><thead><tr><th>Date</th><th>Compte</th><th class="r">Relevé</th><th class="r">Recalculé</th><th></th></tr></thead><tbody>
       ${C.checks.map((c) => `<tr><td class="num">${esc(dFR(c.date))}</td><td>${esc((data.subs[c.sub] || {}).label || c.sub)}</td><td class="r">${esc(eur(c.solde))}</td><td class="r">${c.computed == null ? "—" : esc(eur(c.computed))}</td><td>${c.ok ? `<span class="st ok">✓ au centime</span>` : `<span class="st ko">✕ écart ${c.computed == null ? "" : esc(eur(c.computed - c.solde))}</span>`}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Aucun relevé importé.</td></tr>`}
       </tbody></table></div></section>
     <section class="panel pad" style="margin-top:14px"><h2>Ce qu'Ardoise a appris <span class="muted" style="font-weight:400">· ${rules.length}</span></h2><p class="sub" style="margin:4px 0 10px">Un choix s'applique aux prochaines opérations du même marchand et aux opérations pas encore vérifiées. Les opérations vérifiées ne changent jamais. Pour PayPal et les intermédiaires, la règle tient aussi compte du montant.</p>
@@ -2989,7 +3056,7 @@ function renderBourse(main) {
     <section class="panel pad" style="margin-top:14px">
       <div class="chart-head"><div><h2>Mes positions</h2><div class="sub">${(() => { const d = PF.open.map((p) => p.priceDate).filter(Boolean).sort().pop(); return d ? "Cours du " + esc(dFR(d.slice(0, 10))) : "Aucun cours pour l'instant"; })()} · cours modifiable à la main, ou mis à jour automatiquement avec une clé gratuite</div></div>
         <div class="row"><button class="btn small" id="mkSet" type="button">${key ? "Clé de cours : configurée" : "Configurer les cours automatiques"}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button">Actualiser les cours</button>` : ""}</div></div>
-      <div class="tablewrap"><table class="pf"><thead><tr><th>Valeur</th><th>Compte</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- value</th><th>Poids</th><th>Dividende</th><th>Code</th></tr></thead><tbody>
+      <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Compte</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- value</th><th>Poids</th><th>Dividende</th><th>Code</th></tr></thead><tbody>
       ${PF.list.filter((p) => p.qty > 1e-9).map((p) => `<tr>
         <td><div class="opcell"><span class="av sm" style="--fc:var(${p.line.kind === "ETF" ? "--c7" : "--c1"})">${ic(p.line.kind === "ETF" ? "piggy" : "tag")}</span><div><span class="nm">${esc(p.name)}</span><div class="sub">${esc(p.line.kind || "")} · ${esc(p.isin)}${lineLinks(p)}</div></div></div></td>
         <td>${esc(p.account)}</td><td>${esc(String(p.qty).replace(".", ","))}</td><td>${p.pru != null ? esc(eur(p.pru)) : "–"}</td>
@@ -3002,7 +3069,7 @@ function renderBourse(main) {
       </tbody></table></div>
     </section>
     <div class="grid" style="margin-top:14px">
-      <section class="panel pad"><h2>Historique des ordres</h2><div class="tablewrap" style="margin-top:8px"><table class="pf" style="min-width:640px"><thead><tr><th>Valeur</th><th>Date</th><th>Sens</th><th>Quantité</th><th>Cours</th><th>Frais</th><th>Net</th><th>Plus-value</th></tr></thead><tbody>
+      <section class="panel pad"><h2>Historique des ordres</h2><div class="tablewrap" style="margin-top:8px"><table class="pf stack" style="min-width:640px"><thead><tr><th>Valeur</th><th>Date</th><th>Sens</th><th>Quantité</th><th>Cours</th><th>Frais</th><th>Net</th><th>Plus-value</th></tr></thead><tbody>
         ${P.orders.slice().reverse().map((o) => `<tr><td>${esc(o.name)}<div class="sub">${esc(o.account)} · ${esc(o.broker || "")}</div></td><td>${esc(dFR(o.date))}</td><td><span class="side ${o.side === "achat" ? "a" : "v"}">${o.side}</span></td><td>${esc(String(o.qty).replace(".", ","))}</td><td>${esc(eur(o.price))}</td><td>${esc(eur(o.commission + o.frais))}</td><td>${esc(eur(o.net))}</td><td class="${o.realized == null ? "muted" : o.realized >= 0 ? "pos" : "neg"}">${o.side === "vente" ? (o.realized == null ? "achat inconnu" : esc(signed(o.realized))) : ""}</td></tr>`).join("")}
         ${P.start.map((s) => `<tr><td>${esc(s.name)}<div class="sub">${esc(s.account)} · position de départ</div></td><td>${esc(dFR(s.date))}</td><td><span class="side a">départ</span></td><td>${esc(String(s.qty).replace(".", ","))}</td><td>${esc(eur(s.pru))}</td><td></td><td>${esc(eur(s.qty * s.pru))}</td><td><button class="btn ghost small" data-start="${esc(s.account + "|" + s.isin)}" type="button">Modifier</button></td></tr>`).join("")}
       </tbody></table></div></section>
