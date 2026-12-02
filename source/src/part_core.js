@@ -93,7 +93,7 @@ async function loadFromFolder(fresh) {
   } catch (e) { setStore("warn", "Accès au dossier à rétablir"); render(); }
 }
 function setStore(state, txt) {
-  const chip = $("#storeChip"); chip.className = "store " + (state || "");
+  const chip = $("#storeChip"); chip.className = "acctbtn " + (state || "");
   let t = txt;
   if (!t) {
     if (store.mode === "gh") t = (store.dirty ? "Enregistrement… · " : "Synchronisé · ") + "GitHub « " + GH.cfg().repo + " »";
@@ -101,7 +101,7 @@ function setStore(state, txt) {
     else if (store.mode === "manual") t = store.dirty ? "Modifications non enregistrées" : "Fichier à jour";
     else t = "Aucun dossier";
   }
-  $("#storeTxt").textContent = t;
+  $("#storeTxt").textContent = t; chip.title = t + " · mon compte et réglages";
 }
 function markDirty() {
   if (!data) return;
@@ -351,7 +351,7 @@ const THEME = {
   },
 };
 THEME.apply();
-$("#themeBtn").onclick = () => { const v = THEME.get(), nx = { auto: "light", light: "dark", dark: "auto" }[v]; THEME.set(nx); toast("Apparence : " + THEME.LABEL[nx]); };
+if ($("#themeBtn")) $("#themeBtn").onclick = () => { const v = THEME.get(), nx = { auto: "light", light: "dark", dark: "auto" }[v]; THEME.set(nx); toast("Apparence : " + THEME.LABEL[nx]); };
 try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => THEME.apply()); } catch {}
 
 $("#importBtn").onclick = () => { if (!data) return toast("Choisis d'abord ton dossier de données."); $("#fileIn").click(); };

@@ -46,9 +46,27 @@ const emptyFilter = () => ({ q: "", month: "", acct: "", status: "", type: "", c
 ui.f = emptyFilter();
 ui.synOpen = new Set(); ui.synAll = false;
 
-function go(v) { ui.view = v; ui.open = null; render(); window.scrollTo({ top: 0 }); }
+const PARENT = { dash: "dash", syn: "dash", pat: "dash", ops: "ops", links: "ops", bourse: "bourse", set: "" };
+function go(v, noHist) {
+  if (!noHist && v !== ui.view) { try { history.pushState({ v }, ""); ui.depth = (ui.depth || 0) + 1; } catch {} }
+  ui.view = v; ui.open = null; render(); window.scrollTo({ top: 0 });
+}
+try { history.replaceState({ v: ui.view }, ""); } catch {}
+window.addEventListener("popstate", (e) => { if (!data || (typeof SEC !== "undefined" && SEC.hasPin() && !SEC.mem)) return; ui.depth = Math.max(0, (ui.depth || 0) - 1); go((e.state && e.state.v) || "dash", true); });
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) go(b.dataset.v); });
-$("#storeChip").onclick = () => { if (data) go("set"); else render(); };
+$("#storeChip").onclick = $("#brandBtn").onclick = () => { if (data) go("set"); else render(); };
+/* en-tête des sous-pages : retour vers la page parente */
+function subHead(title, sub) {
+  const back = { syn: ["dash", "Vue d'ensemble"], pat: ["dash", "Vue d'ensemble"], set: ["dash", ui.depth ? "Retour" : "Vue d'ensemble"] }[ui.view];
+  return `<div class="subhead">${back ? `<button class="back" type="button" data-back="${back[0]}">${ic("chev")}<span>${esc(back[1])}</span></button>` : ""}<h1>${esc(title)}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-back]"); if (b) { if (ui.depth > 0) history.back(); else go(b.dataset.back); } });
+/* Opérations et Frais & remboursements : deux vues d'un même onglet */
+function opsTabs() {
+  const n = E.suggestLinks(data).length + data.tx.filter((t) => t.type === "rembfrais" && !t.group && !t.hors).length;
+  return `<div class="subtabs" role="tablist"><button type="button" data-sv="ops" class="${ui.view === "ops" ? "on" : ""}">Toutes les opérations</button><button type="button" data-sv="links" class="${ui.view === "links" ? "on" : ""}">Frais &amp; remboursements${n ? `<span class="badge">${n}</span>` : ""}</button></div>`;
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-sv]"); if (b && b.dataset.sv !== ui.view) { try { history.replaceState({ v: b.dataset.sv }, ""); } catch {} go(b.dataset.sv, true); } });
 const isToClass = (t) => t.cat === E.UNCLASSED && !(t.type === "interne" || t.type === "epargne");
 
 /* sur téléphone, les tableaux .stack deviennent des fiches : chaque case reprend le titre de sa colonne */
@@ -66,16 +84,37 @@ function render() {
   $("#importBtn").hidden = !data; $("#exportBtn").hidden = !data;
   if (!data) { main.innerHTML = welcomeHtml(); bindWelcome(); return; }
   $("#since").textContent = "suivi depuis le " + dFR(data.startDate);
-  $$(".tab").forEach((b) => b.classList.toggle("on", b.dataset.v === ui.view));
+  $$(".tab").forEach((b) => b.classList.toggle("on", b.dataset.v === PARENT[ui.view]));
   const toCheck = data.tx.filter((t) => !t.ok).length;
   $("#bToClass").hidden = !toCheck; $("#bToClass").textContent = toCheck; $("#bToClass").title = toCheck + " opérations à vérifier";
-  const sugg = E.suggestLinks(data).length, pendFrais = data.tx.filter((t) => t.type === "rembfrais" && !t.group && !t.hors).length;
-  $("#bLinks").hidden = !(sugg + pendFrais); $("#bLinks").textContent = sugg + pendFrais;
   ({ dash: renderDash, syn: renderSyn, ops: renderOps, links: renderLinks, pat: renderPat, bourse: renderBourse, set: renderSet }[ui.view] || renderDash)(main);
 }
 
 /* ---------------------------------------------------------------- vue d'ensemble */
-function periodMonths() { return ui.period === "all" ? C.months : C.months.filter((m) => m.month === ui.period); }
+const isMonth = (p) => /^\d{4}-\d\d$/.test(p);
+function periodMonths() {
+  if (isMonth(ui.period)) return C.months.filter((m) => m.month === ui.period);
+  const n = /^last:(\d+)$/.exec(ui.period); return n ? C.months.slice(-+n[1]) : C.months;
+}
+function periodLabel(p, short) {
+  if (p === "all") return short ? "Tout" : "depuis le " + dFR(data.startDate);
+  if (isMonth(p)) return short ? monFR(p) : "en " + monFR(p).toLowerCase();
+  const n = +p.split(":")[1], t = n % 12 === 0 ? (n === 12 ? "12 mois" : n / 12 + " ans") : n + " mois";
+  return short ? t : "sur les " + (n % 12 === 0 && n > 12 ? n / 12 + " dernières années" : n + " derniers mois");
+}
+function periodBar() {
+  const last = C.months.length ? C.months[C.months.length - 1].month : null;
+  const base = ["all", last, "last:3", "last:12"].filter(Boolean);
+  const keys = base.includes(ui.period) ? base : ["all", ui.period, ...base.slice(1)];
+  return `<div class="pbar" role="tablist">${keys.map((k) => `<button class="chip ${ui.period === k ? "on" : ""}" data-p="${k}" type="button">${esc(periodLabel(k, true))}</button>`).join("")}<button class="chip more" id="pMore" type="button" aria-label="Choisir une autre période">${ic("dots")}</button></div>`;
+}
+function periodDialog() {
+  const ms = C.months.slice().reverse();
+  const durs = [["last:2", "2 derniers mois"], ["last:3", "3 derniers mois"], ["last:6", "6 derniers mois"], ["last:12", "12 derniers mois"], ["last:24", "2 dernières années"], ["last:60", "5 dernières années"], ["all", "Depuis le début"]];
+  dialog("Choisir la période", `<div class="eyebrow">Une durée</div><div class="pgrid">${durs.map(([k, l]) => `<button class="chip ${ui.period === k ? "on" : ""}" data-pp="${k}" type="button">${l}</button>`).join("")}</div>
+    <div class="eyebrow" style="margin-top:8px">Un mois</div><div class="pgrid">${ms.map((m) => `<button class="chip ${ui.period === m.month ? "on" : ""}" data-pp="${m.month}" type="button">${esc(monFR(m.month))}</button>`).join("")}</div>`, [{ label: "Fermer" }]);
+  $$("[data-pp]").forEach((b) => (b.onclick = () => { ui.period = b.dataset.pp; $("#dlg").close(); render(); }));
+}
 function prevMonth(m) { const i = C.months.findIndex((x) => x.month === m); return i > 0 ? C.months[i - 1] : null; }
 function deltaHtml(cur, prev, goodWhenDown) {
   if (prev == null || !prev) return "";
@@ -92,14 +131,16 @@ function sparkline(vals, w, h, color) {
 
 function renderDash(main) {
   if (!data.tx.length) { main.innerHTML = `<div class="panel pad empty"><p><b>Aucune opération pour l'instant.</b></p><p>Clique sur « Importer des relevés » ou glisse tes PDF et CSV sur cette page.</p></div>`; return; }
-  const ms = periodMonths(), one = ui.period !== "all", pm = one ? prevMonth(ui.period) : null;
+  if (!C.months.length) ui.period = "all";
+  const ms = periodMonths().length ? periodMonths() : C.months, one = isMonth(ui.period), pm = one ? prevMonth(ui.period) : null;
+  const m0 = ms[0].month, m1 = ms[ms.length - 1].month, whole = ui.period === "all";
   const sum = (k) => ms.reduce((s, m) => s + m[k], 0);
   const rev = sum("rev"), dep = sum("dep"), saved = rev - dep, epa = sum("epa");
   const rate = rev > 0 ? saved / rev : null;
-  const firstIdx = !one ? 0 : Math.max(0, C.daily.findIndex((d) => d.date >= ui.period + "-01") - 1);
-  const lastIdx = !one ? C.daily.length - 1 : (() => { let k = C.daily.length - 1; for (let i = 0; i < C.daily.length; i++) if (C.daily[i].date.slice(0, 7) <= ui.period) k = i; return k; })();
+  const firstIdx = whole ? 0 : Math.max(0, C.daily.findIndex((d) => d.date >= m0 + "-01") - 1);
+  const lastIdx = whole ? C.daily.length - 1 : (() => { let k = C.daily.length - 1; for (let i = 0; i < C.daily.length; i++) if (C.daily[i].date.slice(0, 7) <= m1) k = i; return k; })();
   const tStart = C.daily[firstIdx].treso, tEnd = C.daily[lastIdx].treso;
-  const label = !one ? "depuis le " + dFR(data.startDate) : "en " + monFR(ui.period).toLowerCase();
+  const label = periodLabel(ui.period);
 
   const toCheck = data.tx.filter((t) => !t.ok), toClass = data.tx.filter(isToClass);
   const vu = E.verifiedUntil(data);
@@ -107,13 +148,13 @@ function renderDash(main) {
   const fraisPend = C.rows.filter((r) => r.t.type === "frais" && r.status !== "régularisé");
   const rembUnl = data.tx.filter((t) => t.type === "rembfrais" && !t.group && !t.hors);
   const ko = C.checks.filter((c) => !c.ok);
-  const todo = [];
-  if (toCheck.length) todo.push(`<button type="button" data-go="check"><span class="dot warn"></span><span><b>${toCheck.length}</b> à vérifier${vu ? ` · vérifié jusqu'au ${esc(dShort(vu))}` : ""}</span></button>`);
-  if (toClass.length) todo.push(`<button type="button" data-go="toclass"><span class="dot warn"></span><span><b>${toClass.length}</b> à classer</span></button>`);
-  if (sugg.length) todo.push(`<button type="button" data-go="links"><span class="dot info"></span><span><b>${sugg.length}</b> remboursement${sugg.length > 1 ? "s" : ""} à rattacher</span></button>`);
-  if (fraisPend.length) todo.push(`<button type="button" data-go="links"><span class="dot warn"></span><span>${fraisPend.length} frais pro en attente · ${esc(eur(-fraisPend.reduce((s, r) => s + r.t.amount, 0)))}</span></button>`);
-  if (rembUnl.length) todo.push(`<button type="button" data-go="links"><span class="dot info"></span><span>${rembUnl.length} remboursement${rembUnl.length > 1 ? "s" : ""} de frais à rapprocher</span></button>`);
-  todo.push(`<button type="button" data-go="set"><span class="dot ${ko.length ? "bad" : "good"}"></span><span>${ko.length ? `${ko.length} solde${ko.length > 1 ? "s" : ""} en écart` : `Soldes justes au centime (${C.checks.length} relevés)`}</span></button>`);
+  const fraisSum = -fraisPend.reduce((s, r) => s + r.t.amount, 0), nLinks = sugg.length + rembUnl.length;
+  const details = [toClass.length ? `${toClass.length} à classer` : "", nLinks ? `${nLinks} remboursement${nLinks > 1 ? "s" : ""} à rattacher` : "", fraisPend.length ? `${fraisPend.length} frais pro en attente (${eur(fraisSum)})` : ""].filter(Boolean);
+  let todo = "";
+  if (toCheck.length) todo = `<button class="alertline warn" type="button" data-go="check"><span class="dot warn"></span><span><b>${toCheck.length} opération${toCheck.length > 1 ? "s" : ""} à vérifier</b>${details.length ? `<span class="sub">${esc(details.join(" · "))}</span>` : ""}</span>${ic("chev")}</button>`;
+  else if (nLinks || fraisPend.length) todo = `<button class="alertline warn" type="button" data-go="links"><span class="dot warn"></span><span><b>Frais et remboursements à rapprocher</b><span class="sub">${esc(details.join(" · "))}</span></span>${ic("chev")}</button>`;
+  if (ko.length) todo += `<button class="alertline bad" type="button" data-go="set"><span class="dot bad"></span><span><b>${ko.length} solde${ko.length > 1 ? "s" : ""} en écart avec les relevés</b><span class="sub">Contrôle des soldes dans le compte</span></span>${ic("chev")}</button>`;
+  if (!todo) todo = `<div class="alertline good"><span class="dot good"></span><span>Tout est vérifié · soldes justes au centime (${C.checks.length} relevés)</span></div>`;
 
   // familles et catégories de la période
   const famT = {}, catT = {};
@@ -126,14 +167,15 @@ function renderDash(main) {
   const cmax = Math.max(1, ...catList.map(([k, v]) => Math.max(Math.abs(v), avgCat(k))));
 
   main.innerHTML = `
-    <div class="periods" role="tablist">${[["all", "Depuis le début"], ...C.months.map((m) => [m.month, monFR(m.month)])].map(([k, l]) => `<button class="chip ${ui.period === k ? "on" : ""}" data-p="${k}" type="button">${esc(l)}</button>`).join("")}</div>
+    ${periodBar()}
     <section class="ledger" aria-label="Synthèse ${esc(label)}">
-      <div><div class="k"><i style="background:var(--g-rev)"></i>Revenus réels</div><div class="v num">${esc(eur0(rev))}</div>${one ? deltaHtml(rev, pm && pm.rev, false) : `<div class="s">${esc(label)}</div>`}${sparkline(C.months.map((m) => m.rev), 120, 26, "var(--g-rev)")}</div>
-      <div><div class="k"><i style="background:var(--g-dep)"></i>Dépenses réelles</div><div class="v num"><span class="op">−</span>${esc(eur0(dep))}</div>${one ? deltaHtml(dep, pm && pm.dep, true) : `<div class="s">remboursements déduits</div>`}${sparkline(C.months.map((m) => m.dep), 120, 26, "var(--g-dep)")}</div>
-      <div><div class="k">Épargné</div><div class="v big num ${saved >= 0 ? "pos" : "neg"}">${esc((saved >= 0 ? "+" : "−") + eur0(Math.abs(saved)))}</div><div class="s">${rate == null ? "aucun revenu sur la période" : "taux d'épargne " + Math.round(rate * 100) + " %"}${epa ? " · " + esc(eur0(epa)) + " placés" : ""}</div>${sparkline(C.months.map((m) => m.cumSaved), 120, 26, "var(--s-sav)")}</div>
-      <div><div class="k">Trésorerie au ${esc(dShort(C.daily[lastIdx].date))}</div><div class="v num">${esc(eur0(tEnd))}</div><div class="s">${esc((tEnd - tStart >= 0 ? "+" : "−") + eur0(Math.abs(tEnd - tStart)))} sur la période</div>${sparkline(C.daily.slice(firstIdx, lastIdx + 1).map((d) => d.treso), 120, 26, "var(--s-rev)")}</div>
+      <div><div class="k"><i style="background:var(--g-rev)"></i>Revenus réels</div><div class="v num">${esc(eur0(rev))}</div>${one ? deltaHtml(rev, pm && pm.rev, false) : `<div class="s">${esc(label)}</div>`}</div>
+      <div><div class="k"><i style="background:var(--g-dep)"></i>Dépenses réelles</div><div class="v num"><span class="op">−</span>${esc(eur0(dep))}</div>${one ? deltaHtml(dep, pm && pm.dep, true) : `<div class="s">remboursements déduits</div>`}</div>
+      <div><div class="k">Épargné</div><div class="v big num ${saved >= 0 ? "pos" : "neg"}">${esc((saved >= 0 ? "+" : "−") + eur0(Math.abs(saved)))}</div><div class="s">${rate == null ? "aucun revenu sur la période" : "taux d'épargne " + Math.round(rate * 100) + " %"}${epa ? " · " + esc(eur0(epa)) + " placés" : ""}</div></div>
+      <div><div class="k">Trésorerie au ${esc(dShort(C.daily[lastIdx].date))}</div><div class="v num">${esc(eur0(tEnd))}</div><div class="s">${esc((tEnd - tStart >= 0 ? "+" : "−") + eur0(Math.abs(tEnd - tStart)))} sur la période</div></div>
     </section>
-    <div class="todo">${todo.join("")}</div>
+    <div class="todo">${todo}</div>
+    ${patCard()}
     <div class="cols">
       <section class="panel pad">
         <div class="chart-head"><div><h2>Trésorerie et patrimoine</h2><div class="sub">Solde jour par jour, recalculé depuis tes opérations</div></div>
@@ -157,13 +199,16 @@ function renderDash(main) {
         <div class="tablewrap">${famTable()}</div>
       </section>
     </div>
+    ${monthCard()}
     <section class="panel pad" style="margin-top:14px">
       <div class="chart-head"><div><h2>Où part l'argent</h2><div class="sub">Top catégories ${esc(label)} · le trait indique ta moyenne mensuelle</div></div></div>
       <div>${catList.map(([k, v]) => { const a = avgCat(k), d = one && a ? (v - a) / a : null; return `<div class="cat2" data-cat="${esc(k)}" role="button" tabindex="0"><span class="av sm" style="--fc:${catColor(k)}">${ic(E.catInfo(data, k).icon)}</span><span class="cn">${esc(k)}</span><span class="bar"><i style="width:${Math.max(1.5, (Math.abs(v) / cmax) * 100)}%;background:${catColor(k)}"></i>${one ? `<b style="left:${(a / cmax) * 100}%"></b>` : ""}</span><span class="cv">${esc(eur0(v))}</span><span class="cd ${d == null ? "muted" : d > 0.1 ? "neg" : d < -0.1 ? "pos" : "muted"}">${d == null ? esc(eur0(v / nM)) + "/m" : (d > 0 ? "+" : "") + Math.round(d * 100) + " %"}</span></div>`; }).join("")}</div>
     </section>`;
   $$(".chip[data-p]").forEach((b) => (b.onclick = () => { ui.period = b.dataset.p; render(); }));
+  $("#pMore").onclick = periodDialog;
+  $$("[data-goto]").forEach((el) => { el.onclick = () => go(el.dataset.goto); el.onkeydown = (e) => { if (e.key === "Enter") el.onclick(); }; });
   $$("#rangeSeg button").forEach((b) => (b.onclick = () => { ui.range = b.dataset.r; drawLine(); $$("#rangeSeg button").forEach((x) => x.classList.toggle("on", x === b)); }));
-  $$(".todo button").forEach((b) => (b.onclick = () => { const g = b.dataset.go; if (g === "toclass") { ui.f = { ...emptyFilter(), status: "toclass" }; go("ops"); } else if (g === "check") { ui.f = { ...emptyFilter(), status: "check" }; go("ops"); } else go(g); }));
+  $$(".todo button[data-go]").forEach((b) => (b.onclick = () => { const g = b.dataset.go; if (g === "toclass") { ui.f = { ...emptyFilter(), status: "toclass" }; go("ops"); } else if (g === "check") { ui.f = { ...emptyFilter(), status: "check" }; go("ops"); } else go(g); }));
   const toOps = (patch) => { ui.f = { ...emptyFilter(), month: one ? ui.period : "", ...patch }; go("ops"); };
   $$("[data-cat]").forEach((el) => { el.onclick = () => toOps({ cat: el.dataset.cat }); el.onkeydown = (e) => { if (e.key === "Enter") el.onclick(); }; });
   $$("[data-fam]").forEach((el) => { el.onclick = () => toOps({ fam: el.dataset.fam }); el.onkeydown = (e) => { if (e.key === "Enter") el.onclick(); }; });
@@ -171,6 +216,27 @@ function renderDash(main) {
   $$("tr[data-famrow]").forEach((tr) => (tr.onclick = () => toOps({ fam: tr.dataset.famrow })));
 }
 
+function patCard() {
+  const A = C.assetNow, total = A.reduce((s, a) => s + a.value, 0), fam = {};
+  for (const a of A) fam[a.kind] = (fam[a.kind] || 0) + a.value;
+  const first = C.daily[0], last = C.daily[C.daily.length - 1], kinds = Object.keys(E.ASSET_KIND_LABEL).filter((k) => (fam[k] || 0) > 0);
+  return `<section class="panel pad entry" data-goto="pat" role="button" tabindex="0">
+    <div class="entry-h"><div><div class="eyebrow">Patrimoine au ${esc(dShort(last.date))}</div><div class="entry-v num">${esc(eur0(total))}</div><div class="sub">${esc((last.patrimoine - first.patrimoine >= 0 ? "+" : "−") + eur0(Math.abs(last.patrimoine - first.patrimoine)))} depuis le ${esc(dFR(data.startDate))}</div></div><span class="go">Détail ${ic("chev")}</span></div>
+    <div class="mix">${kinds.map((k) => `<i style="width:${(fam[k] / Math.max(total, 1)) * 100}%;background:var(${KIND_VAR[k]})"></i>`).join("")}</div>
+    <div class="legend">${kinds.map((k) => `<span><i class="box" style="background:var(${KIND_VAR[k]})"></i>${esc(E.ASSET_KIND_LABEL[k])} <b class="num">${esc(eur0(fam[k]))}</b></span>`).join("")}</div>
+  </section>`;
+}
+function monthCard() {
+  const ms = C.months.slice(-3), old = (i) => (i < ms.length - 2 ? ` class="ph-hide"` : "");
+  const sg = (v) => `<span class="${v >= 0 ? "pos" : "neg"}">${esc((v >= 0 ? "+" : "−") + eur0(Math.abs(v)))}</span>`;
+  return `<section class="panel pad entry" style="margin-top:14px" data-goto="syn" role="button" tabindex="0">
+    <div class="entry-h"><div><h2>Mois par mois</h2><div class="sub">Revenus, dépenses et épargne de chaque mois, détaillés par famille et catégorie</div></div><span class="go">Ouvrir ${ic("chev")}</span></div>
+    <table class="ftab" style="margin-top:8px"><thead><tr><th></th>${ms.map((m, i) => `<th${old(i)}>${esc(monShort(m.month))}</th>`).join("")}</tr></thead><tbody>
+      <tr><td>Revenus</td>${ms.map((m, i) => `<td${old(i)}>${esc(eur0(m.rev))}</td>`).join("")}</tr>
+      <tr><td>Dépenses</td>${ms.map((m, i) => `<td${old(i)}>${esc(eur0(m.dep))}</td>`).join("")}</tr>
+      <tr class="t"><td>Épargné</td>${ms.map((m, i) => `<td${old(i)}>${sg(m.saved)}</td>`).join("")}</tr></tbody></table>
+  </section>`;
+}
 function famTable() {
   const ms = C.months.slice(-6), famsD = E.fams(data).filter((f) => f.kind === "dep" && C.months.some((m) => Math.abs(m.fams[f.name] || 0) > 0.004));
   const cell = (v, prev, cls) => {
@@ -285,7 +351,7 @@ function renderSyn(main) {
     ${sumRow("Patrimoine fin de mois", [...ms.map((m) => dayVal(eom(m.month), "patrimoine")), null, null], money)}
   </tbody></table>`;
   main.innerHTML = `
-    <h2 style="margin-bottom:10px">Synthèse de mes comptes</h2>
+    ${subHead("Mois par mois", "Revenus, dépenses et épargne de chaque mois · depuis le " + esc(dFR(data.startDate)))}
     <div class="periods phone-only" id="synMonths">${ms.map((m) => `<button class="chip ${m.month === ui.synM ? "on" : ""}" data-sm="${m.month}" type="button">${esc(monFR(m.month))}</button>`).join("")}</div>
     <div class="panel tablewrap" style="margin-bottom:22px">${summary}</div>
     <div class="optbar"><h2 style="margin-right:auto">Le détail</h2>
@@ -364,6 +430,7 @@ function renderOps(main) {
   const shownUnchecked = rows.filter((r) => !r.t.ok).length;
   const srcLabel = f.srcs ? (() => { const imps = data.imports.filter((i) => f.srcs.includes(i.id)); return imps.length === 1 ? `import « ${imps[0].file} »` : `${imps.length} imports`; })() : "";
   main.innerHTML = `
+    ${opsTabs()}
     <div class="vstrip"><span>${nOk === nAll ? `<span class="st ok">${ic("check")} Tout est vérifié</span>` : `<b>${nAll - nOk}</b> opération${nAll - nOk > 1 ? "s" : ""} à vérifier${vu ? ` · tout est vérifié jusqu'au <b>${esc(dFR(vu))}</b>` : ""}`}</span>
       <span class="prog" aria-hidden="true"><i style="width:${nAll ? (nOk / nAll) * 100 : 0}%"></i></span><span class="muted num">${nOk}/${nAll}</span>
       ${shownUnchecked ? `<button class="btn small" id="valShown" type="button">${ic("check")} Valider les ${shownUnchecked} affichées</button>` : ""}</div>
@@ -510,6 +577,7 @@ function renderLinks(main) {
       <div class="sum3"><span>Dépensé <b>${esc(eur(g.spent))}</b></span><span>Remboursé <b>${esc(eur(g.back))}</b></span><span>${g.frais ? (g.settled ? `<span class="st ok">✓ Régularisé</span>` : `Reste dû <b>${esc(eur(g.net))}</b>`) : `À ta charge <b>${esc(eur(g.net))}</b>`}</span></div></div>
       <ul>${g.members.map((m) => `<li><span class="muted num">${esc(dShort(m.date))}</span><span>${esc(m.label)}</span><span class="a ${m.amount > 0 ? "pos" : ""}">${esc(signed(m.amount))}</span><button class="btn ghost small" data-un="${m.id}" type="button" aria-label="Retirer" title="Retirer du rapprochement">✕</button></li>`).join("")}</ul></div>`;
   main.innerHTML = `
+    ${opsTabs()}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))">
       <section class="panel pad"><h2>Remboursements à rattacher</h2><p class="sub" style="margin:4px 0 12px">Un proche te rembourse une partie d'une dépense : rattache-les. La dépense compte pour sa part nette, dans sa catégorie, et le remboursement n'apparaît pas comme un revenu. Ta trésorerie, elle, reste exacte.</p>
         <div class="card-list">${sugg.length ? sugg.map((s) => { const i = byId(s.inId), o = byId(s.outId); return `<div class="sug"><div class="what"><b class="pos num">${esc(signed(i.amount))}</b> ${esc(i.label)} <span class="muted">(${esc(dShort(i.date))})</span><br>semble être ${esc(s.ratio)} de <b class="num">${esc(eur(-o.amount))}</b> ${esc(o.label)} <span class="muted">(${esc(dShort(o.date))})</span></div>
@@ -553,6 +621,7 @@ function renderPat(main) {
   const first = C.daily[0], last = C.daily[C.daily.length - 1];
   const kinds = Object.keys(E.ASSET_KIND_LABEL);
   main.innerHTML = `
+    ${subHead("Patrimoine")}
     <section class="panel pad">
       <div class="eyebrow">Patrimoine au ${esc(dFR(last.date))}</div>
       <div style="font:600 32px/1.2 var(--font-d);margin-top:4px">${esc(eur(total))}</div>
@@ -623,6 +692,7 @@ function renderSet(main) {
   const used = {}; for (const t of data.tx) used[t.cat] = (used[t.cat] || 0) + 1;
   const famSel = (sel) => E.fams(data).map((f) => `<option${f.name === sel ? " selected" : ""}>${esc(f.name)}</option>`).join("");
   main.innerHTML = `
+    ${subHead("Mon compte et réglages", `<span class="acct-st ${esc($("#storeChip").className.replace("acctbtn", "").trim())}"><i></i>${esc($("#storeTxt").textContent)}</span> · suivi depuis le ${esc(dFR(data.startDate))}`)}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))">
       <section class="panel pad"><h2>Où sont tes données</h2>
         <dl class="kv" style="margin-top:12px">

@@ -59,17 +59,19 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 /* barre du haut */
 .top{position:sticky;top:0;z-index:20;background:var(--hd-bg);color:var(--hd-ink);box-shadow:0 2px 14px rgba(9,14,42,.18)}
-.top .brand small{color:var(--hd-ink2)}
-.top .store{background:var(--hd-chip);border-color:var(--hd-line);color:var(--hd-ink)}
-.top .store.ok i{background:#5BD08A}
-.top .btn{background:var(--hd-chip);border-color:var(--hd-line);color:var(--hd-ink)}
-.top .btn:hover{border-color:var(--hd-ink2)}
-.top .btn.primary{background:var(--hd-pri);border-color:var(--hd-pri);color:var(--hd-pri-ink);font-weight:600}
+.top .brand{appearance:none;background:none;border:0;color:var(--hd-ink);cursor:pointer;padding:2px 4px 2px 0}
+.hbtn{appearance:none;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border-radius:9px;border:1px solid var(--hd-line);background:var(--hd-chip);color:var(--hd-ink);font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.hbtn:hover{border-color:var(--hd-ink2)}
+.hbtn.pri{background:var(--hd-pri);border-color:var(--hd-pri);color:var(--hd-pri-ink);font-weight:600}
+.hbtn svg,.acctbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.acctbtn{appearance:none;position:relative;width:34px;height:34px;border-radius:50%;border:1px solid var(--hd-line);background:var(--hd-chip);color:var(--hd-ink);display:inline-grid;place-items:center;cursor:pointer;padding:0}
+.acctbtn svg{width:18px;height:18px}
+.acctbtn i{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:var(--ink3);border:2px solid #1F3A82}
+.acctbtn.ok i{background:#5BD08A} .acctbtn.warn i{background:#F2B33D} .acctbtn.busy i{background:#9AA8E8}
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .top .tab{color:var(--hd-ink2)}
 .top .tab.on{color:var(--hd-ink);border-bottom-color:var(--hd-pri)}
 .top .tab:hover{color:var(--hd-ink)}
-.themebtn{appearance:none;width:32px;height:32px;border-radius:9px;border:1px solid var(--hd-line);background:var(--hd-chip);color:var(--hd-ink);display:inline-grid;place-items:center;cursor:pointer;padding:0}
-.themebtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .top-in{max-width:1180px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:10px}
 .top-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .brand{font:600 20px/1 var(--font-d);letter-spacing:-.01em;display:flex;align-items:center;gap:9px}
@@ -401,27 +403,64 @@ body{overflow-x:clip}
   .checks td,.checks th{padding:6px 4px;font-size:12px}
   .checks td{overflow-wrap:anywhere}
 }
+
+/* navigation v4 : période, ligne « à faire », cartes d'accès, sous-pages */
+.pbar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.pbar::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
+.pbar .chip{flex:none;white-space:nowrap}
+.pbar .chip.more{display:inline-grid;place-items:center;padding:5px 10px}
+.pbar .chip.more .ic{width:16px;height:16px}
+.pgrid{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.todo{display:flex;flex-direction:column;gap:8px;margin:14px 0}
+.alertline{appearance:none;display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:12px 14px;font-size:14px;color:var(--ink)}
+button.alertline{cursor:pointer}
+.alertline>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.alertline .sub{font-weight:400}
+.alertline .ic{width:16px;height:16px;color:var(--ink3);flex:none}
+.alertline.warn{border-color:color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn-soft) 60%,var(--panel))}
+.alertline.bad{border-color:color-mix(in srgb,var(--bad) 45%,var(--line));background:color-mix(in srgb,var(--bad-soft) 60%,var(--panel))}
+.alertline.good{font-size:13px;color:var(--ink2);padding:9px 14px}
+.alertline .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.entry{cursor:pointer;margin-bottom:14px;transition:border-color .15s}
+.entry:hover{border-color:var(--accent)}
+.entry-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.entry-v{font:600 26px/1.2 var(--font-d);margin-top:2px}
+.entry .go{display:inline-flex;align-items:center;gap:2px;color:var(--accent);font-size:13px;font-weight:600;white-space:nowrap}
+.entry .go .ic{width:15px;height:15px}
+.entry .mix{margin:12px 0 8px}
+.subhead{margin:0 0 16px}
+.subhead h1{font:600 22px/1.25 var(--font-d);margin:4px 0 2px;letter-spacing:-.01em}
+.back{appearance:none;display:inline-flex;align-items:center;gap:2px;border:0;background:none;color:var(--accent);font-size:13.5px;font-weight:500;cursor:pointer;padding:4px 0}
+.back .ic{width:16px;height:16px;transform:rotate(180deg)}
+.subtabs{display:flex;gap:4px;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:3px;margin:0 0 14px;width:fit-content;max-width:100%}
+.subtabs button{appearance:none;border:0;background:none;border-radius:8px;padding:7px 12px;font-size:13.5px;font-weight:500;color:var(--ink2);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.subtabs button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(9,14,42,.12)}
+.acct-st{display:inline-flex;align-items:center;gap:6px}
+.acct-st i{width:8px;height:8px;border-radius:50%;background:var(--ink3);display:inline-block}
+.acct-st.ok i{background:var(--good)} .acct-st.warn i{background:var(--warn)} .acct-st.busy i{background:var(--accent)}
+@media (max-width:640px){
+  .ledger .v{font-size:20px}.ledger .v.big{font-size:22px}.ledger>div{padding:11px 12px}.ledger .op{font-size:15px}
+  .subtabs{width:100%}.subtabs button{flex:1;justify-content:center;padding:7px 6px;font-size:13px}
+  .entry-v{font-size:22px}
+  .top-in{gap:4px;padding-top:10px}.top-row{gap:8px;flex-wrap:nowrap}.tabs{gap:0}.top .tab{flex:1;text-align:center;padding:8px 4px 10px}
+  .top .brand{font-size:18px;gap:8px}.top .brand svg{width:26px;height:26px}.hbtn{padding:0 9px;font-size:12.5px;gap:5px}
+}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="top-in">
     <div class="top-row">
-      <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#FFFFFF" fill-opacity=".14" stroke="#FFFFFF" stroke-opacity=".28"/><path d="M9 23.5 15.5 8.5 22 23.5M11.4 18h8.2" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24.5" cy="24" r="2.4" fill="#1baf7a"/></svg>Ardoise <small id="since"></small></div>
-      <button class="store" id="storeChip" type="button" title="Où sont enregistrées tes données"><i></i><span id="storeTxt">Aucun dossier</span></button>
-      <button class="themebtn" id="themeBtn" type="button" title="Apparence" aria-label="Apparence"></button>
+      <button class="brand" id="brandBtn" type="button" title="Mon compte et réglages"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#FFFFFF" fill-opacity=".14" stroke="#FFFFFF" stroke-opacity=".28"/><path d="M9 23.5 15.5 8.5 22 23.5M11.4 18h8.2" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24.5" cy="24" r="2.4" fill="#1baf7a"/></svg>Ardoise<small id="since" hidden></small></button>
       <span class="sp"></span>
-      <button class="btn" id="importBtn" type="button">Importer des relevés</button>
-      <button class="btn primary" id="exportBtn" type="button">Exporter en Excel</button>
+      <button class="hbtn" id="importBtn" type="button" title="Importer des relevés (PDF, CSV, avis d'opéré)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Importer</span></button>
+      <button class="hbtn pri" id="exportBtn" type="button" title="Exporter en Excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Excel</span></button>
+      <button class="acctbtn" id="storeChip" type="button" title="Mon compte et réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg><i></i><span class="vh" id="storeTxt">Aucun dossier</span></button>
     </div>
     <nav class="tabs" id="tabs" hidden>
       <button class="tab on" data-v="dash" type="button">Vue d'ensemble</button>
-      <button class="tab" data-v="syn" type="button">Synthèse</button>
       <button class="tab" data-v="ops" type="button">Opérations<span class="badge" id="bToClass" hidden></span></button>
-      <button class="tab" data-v="links" type="button">Frais &amp; remboursements<span class="badge" id="bLinks" hidden></span></button>
-      <button class="tab" data-v="pat" type="button">Patrimoine</button>
       <button class="tab" data-v="bourse" type="button">Bourse</button>
-      <button class="tab" data-v="set" type="button">Réglages</button>
     </nav>
   </div>
 </header>
