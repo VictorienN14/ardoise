@@ -12,8 +12,15 @@ const ICONS = {
   doc: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h6M9 17h6", bank: "M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18", case: "M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18",
   dots: "M5 12h.01M12 12h.01M19 12h.01", question: "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 18h.01", in: "M12 3v13M6 10l6 6 6-6M4 21h16",
   tag: "M3 12V3h9l9 9-9 9zM7.5 7.5h.01", piggy: "M18 10a7 6 0 1 1-13.5 2H3v-3h1.8A7 6 0 0 1 18 10zM8 17l-1 3M15 17l1 3M14 8h.01M19 9l2-1", swap: "M4 8h15l-3-3M20 16H5l3 3",
-  chev: "M9 6l6 6-6 6", check: "M5 12.5l4.5 4.5L19 7",
+  chev: "M9 6l6 6-6 6", check: "M5 12.5l4.5 4.5L19 7", info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.6h.01",
 };
+const IBTN = `<button class="ibtn" type="button" data-info aria-label="Afficher l'explication" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.6h.01"/></svg></button>`;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-info]"); if (!b) return;
+  let el = b.closest(".ttl"); const host = el.parentElement.classList.contains("optbar") ? el.parentElement : el;
+  let t = host.nextElementSibling; while (t && !t.classList.contains("infotxt")) t = t.nextElementSibling;
+  if (t) { t.hidden = !t.hidden; b.setAttribute("aria-expanded", !t.hidden); b.classList.toggle("on", !t.hidden); }
+});
 const ic = (k, cls) => `<svg class="ic ${cls || ""}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k] || ICONS.dots}"/></svg>`;
 const famColor = (fam) => `var(--c${E.famInfo(data, fam).slot || 0})`;
 const catColor = (cat) => famColor(E.famOf(data, cat));
@@ -354,9 +361,9 @@ function renderSyn(main) {
     ${subHead("Mois par mois", "Revenus, dépenses et épargne de chaque mois · depuis le " + esc(dFR(data.startDate)))}
     <div class="pbar phone-only" id="synMonths">${ms.slice().reverse().map((m) => `<button class="chip ${m.month === ui.synM ? "on" : ""}" data-sm="${m.month}" type="button">${esc(monFR(m.month))}</button>`).join("")}</div>
     <div class="panel tablewrap" style="margin-bottom:22px">${summary}</div>
-    <div class="optbar"><h2 style="margin-right:auto">Le détail</h2>
+    <div class="optbar"><div class="ttl" style="margin-right:auto"><h2>Le détail</h2>${IBTN}</div>
       <button class="btn small" id="synAll" type="button">${ui.synAll ? "Tout replier" : "Tout déplier"}</button></div>
-    <p class="sub" style="margin:-4px 0 12px">Clique sur une famille pour voir ses catégories, puis sur une catégorie pour voir ses opérations. Une opération ouvre son détail.</p>
+    <p class="sub infotxt" hidden style="margin:-4px 0 12px">Clique sur une famille pour voir ses catégories, puis sur une catégorie pour voir ses opérations. Une opération ouvre son détail.</p>
     <div class="panel tablewrap">
       <table class="syn"><thead><tr><th>Intitulés</th>${ms.map((m, i) => `<th class="${hid(i)}">${esc(monShort(m.month))} ${m.month.slice(2, 4)}</th>`).join("")}<th class="ph-hide">Total</th><th>Moy. / mois</th></tr></thead><tbody>${html}</tbody></table>
     </div>`;
@@ -582,14 +589,14 @@ function renderLinks(main) {
   main.innerHTML = `
     ${opsTabs()}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))">
-      <section class="panel pad"><h2>Remboursements à rattacher</h2><p class="sub" style="margin:4px 0 12px">Un proche te rembourse une partie d'une dépense : rattache-les. La dépense compte pour sa part nette, dans sa catégorie, et le remboursement n'apparaît pas comme un revenu. Ta trésorerie, elle, reste exacte.</p>
+      <section class="panel pad"><div class="ttl"><h2>Remboursements à rattacher</h2>${IBTN}</div><p class="sub infotxt" hidden>Un proche te rembourse une partie d'une dépense : rattache-les. La dépense compte pour sa part nette, dans sa catégorie, et le remboursement n'apparaît pas comme un revenu. Ta trésorerie, elle, reste exacte.</p>
         <div class="card-list">${sugg.length ? sugg.map((s) => { const i = byId(s.inId), o = byId(s.outId); return `<div class="sug"><div class="what"><b class="pos num">${esc(signed(i.amount))}</b> ${esc(i.label)} <span class="muted">(${esc(dShort(i.date))})</span><br>semble être ${esc(s.ratio)} de <b class="num">${esc(eur(-o.amount))}</b> ${esc(o.label)} <span class="muted">(${esc(dShort(o.date))})</span></div>
-          <div class="row"><button class="btn small" data-dis="${i.id}" type="button">Ignorer</button><button class="btn small primary" data-ok="${i.id}|${o.id}" type="button">Rattacher</button></div></div>`; }).join("") : `<div class="muted">Aucune suggestion. Tu peux rattacher à la main depuis Opérations : ouvre l'opération et coche la dépense correspondante.</div>`}</div>
+          <div class="row"><button class="btn small" data-dis="${i.id}" type="button">Ignorer</button><button class="btn small primary" data-ok="${i.id}|${o.id}" type="button">Rattacher</button></div></div>`; }).join("") : `<div class="sub">Aucune suggestion. Tu peux rattacher à la main depuis Opérations : ouvre l'opération et coche la dépense correspondante.</div>`}</div>
       </section>
-      <section class="panel pad"><h2>Frais pro</h2><p class="sub" style="margin:4px 0 12px">Un frais avancé compte comme une dépense tant qu'il n'est pas remboursé. Rapproché de son remboursement, il sort de tes revenus et de tes dépenses.</p>
+      <section class="panel pad"><div class="ttl"><h2>Frais pro</h2>${IBTN}</div><p class="sub infotxt" hidden>Un frais avancé compte comme une dépense tant qu'il n'est pas remboursé. Rapproché de son remboursement, il sort de tes revenus et de tes dépenses.</p>
         ${rembUnl.length ? `<div class="eyebrow" style="margin:6px 0">Remboursements reçus à rapprocher</div><div class="card-list">${rembUnl.map((t) => `<div class="sug"><div class="what"><b class="pos num">${esc(signed(t.amount))}</b> ${esc(t.label)} <span class="muted">(${esc(dShort(t.date))})</span><br><span class="muted">Neutre tant qu'il n'est pas rapproché : ni revenu, ni dépense.</span></div><div class="row"><button class="btn small" data-hors="${t.id}" type="button" title="Les frais remboursés datent d'avant le ${esc(dFR(data.startDate))}">Frais d'avant le suivi</button><button class="btn small primary" data-pick="${t.id}" type="button">Choisir les frais</button></div></div>`).join("")}</div>` : ""}
         <div class="eyebrow" style="margin:12px 0 6px">Frais en attente de remboursement</div>
-        ${fraisPend.length ? `<div class="card-list">${fraisPend.map((r) => `<div class="sug"><div class="what">${esc(r.t.label)} <span class="muted">(${esc(dShort(r.t.date))})</span></div><b class="num">${esc(eur(-r.t.amount))}</b></div>`).join("")}</div>` : `<div class="muted">Aucun. Pour déclarer un frais pro, mets son type sur « Frais pro (avancé) » dans Opérations.</div>`}
+        ${fraisPend.length ? `<div class="card-list">${fraisPend.map((r) => `<div class="sug"><div class="what">${esc(r.t.label)} <span class="muted">(${esc(dShort(r.t.date))})</span></div><b class="num">${esc(eur(-r.t.amount))}</b></div>`).join("")}</div>` : `<div class="sub">Aucun. Pour déclarer un frais pro, mets son type sur « Frais pro (avancé) » dans Opérations.</div>`}
         ${hors.length ? `<div class="eyebrow" style="margin:12px 0 6px">Remboursements de frais d'avant le suivi</div>${hors.map((t) => `<div class="sug"><div class="what">${esc(t.label)} <span class="muted">(${esc(dShort(t.date))})</span> · <b class="num">${esc(eur(t.amount))}</b></div><button class="btn small ghost" data-unhors="${t.id}" type="button">Annuler</button></div>`).join("")}` : ""}
       </section>
     </div>
@@ -637,7 +644,7 @@ function renderPat(main) {
       <div class="chart" id="patArea"></div>
     </section>
     <section class="panel pad" style="margin-top:14px">
-      <div class="chart-head"><div><h2>Mes actifs</h2><div class="sub">Comment ça marche : les comptes courants suivent tes relevés. Pour un livret, saisis une valeur de départ (idéalement au ${esc(dFR(E.util.isoAdd(data.startDate, -1)))}) : chaque virement vers ou depuis ce livret s'y ajoute tout seul ; il suffit d'ajouter une valeur une fois par an, après le versement des intérêts. Pour le PEA, le compte-titres, l'assurance vie et la crypto, la valeur bouge avec les marchés : saisis la valeur affichée dans l'appli une fois par mois.</div></div></div>
+      <div class="chart-head"><div><div class="ttl"><h2>Mes actifs</h2>${IBTN}</div><div class="sub infotxt" hidden>Comment ça marche : les comptes courants suivent tes relevés. Pour un livret, saisis une valeur de départ (idéalement au ${esc(dFR(E.util.isoAdd(data.startDate, -1)))}) : chaque virement vers ou depuis ce livret s'y ajoute tout seul ; il suffit d'ajouter une valeur une fois par an, après le versement des intérêts. Pour le PEA, le compte-titres, l'assurance vie et la crypto, la valeur bouge avec les marchés : saisis la valeur affichée dans l'appli une fois par mois.</div></div></div>
       <div class="tablewrap"><table class="assets stack"><thead><tr><th>Actif</th><th>Établissement</th><th style="text-align:right">Valeur</th><th>Mettre à jour</th></tr></thead><tbody>
       ${A.map((a) => `<tr><td><div class="opcell"><span class="av sm" style="--fc:var(${KIND_VAR[a.kind]})">${ic({ courant: "bank", epargne: "piggy", bourse: "tag", crypto: "bolt", av: "doc" }[a.kind])}</span><div><b>${esc(a.name)}</b><div class="sub">${a.fromStatements ? "Solde recalculé depuis tes relevés" : a.lastVal ? `Valeur saisie au ${esc(dFR(a.lastVal.date))} : ${esc(eur(a.lastVal.value))}${a.flowsSince ? ` · versements depuis ${esc(signed(a.flowsSince))}` : ""}` : a.flowsSince ? `Versements suivis ${esc(signed(a.flowsSince))} · valeur à saisir` : "Valeur à saisir"}</div></div></div></td>
         <td class="soft">${esc(a.bank)}</td><td class="v">${esc(eur(a.value))}</td>
@@ -727,13 +734,13 @@ function renderSet(main) {
         <div class="row"><button class="btn ghost small" data-fren="${esc(f.name)}" type="button">Renommer</button>${f.kind === "dep" ? `<button class="btn ghost small" data-fdel="${esc(f.name)}" type="button">Supprimer</button>` : ""}<input class="inl" placeholder="Nouvelle catégorie" data-newcat="${esc(f.name)}" style="width:170px"><button class="btn small" data-addcat="${esc(f.name)}" type="button">Ajouter</button></div></div>
         <div class="cm-list">${cs.map((c) => `<div class="cm-row"><span class="av sm" style="--fc:var(--c${f.slot})">${ic(c.icon || f.icon)}</span><span>${esc(c.name)}<span class="n">${used[c.name] || 0} op.</span></span>${c.name === E.UNCLASSED || f.kind === "neutre" ? `<span></span>` : `<div class="row"><button class="btn ghost small" data-cren="${esc(c.name)}" type="button">Renommer</button><select class="inl" data-cmove="${esc(c.name)}" aria-label="Famille de ${esc(c.name)}">${famSel(f.name)}</select><button class="btn ghost small" data-cdel="${esc(c.name)}" type="button">Supprimer…</button></div>`}</div>`).join("")}</div></div>`; }).join("")}
     </section>
-    <section class="panel pad" style="margin-top:14px"><h2>Contrôle des soldes</h2><p class="sub" style="margin:4px 0 10px">Le solde recalculé à partir de tes opérations, comparé au solde imprimé sur chaque relevé.</p>
+    <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Contrôle des soldes</h2>${IBTN}</div><p class="sub infotxt" hidden>Le solde recalculé à partir de tes opérations, comparé au solde imprimé sur chaque relevé.</p>
       <div class="tablewrap"><table class="checks stack"><thead><tr><th>Date</th><th>Compte</th><th class="r">Relevé</th><th class="r">Recalculé</th><th></th></tr></thead><tbody>
       ${C.checks.map((c) => `<tr><td class="num">${esc(dFR(c.date))}</td><td>${esc((data.subs[c.sub] || {}).label || c.sub)}</td><td class="r">${esc(eur(c.solde))}</td><td class="r">${c.computed == null ? "—" : esc(eur(c.computed))}</td><td>${c.ok ? `<span class="st ok">✓ au centime</span>` : `<span class="st ko">✕ écart ${c.computed == null ? "" : esc(eur(c.computed - c.solde))}</span>`}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Aucun relevé importé.</td></tr>`}
       </tbody></table></div></section>
     <section class="panel pad" style="margin-top:14px"><h2>Ce qu'Ardoise a appris <span class="muted" style="font-weight:400">· ${rules.length}</span></h2><p class="sub" style="margin:4px 0 10px">Un choix s'applique aux prochaines opérations du même marchand et aux opérations pas encore vérifiées. Les opérations vérifiées ne changent jamais. Pour PayPal et les intermédiaires, la règle tient aussi compte du montant.</p>
       <div class="tablewrap"><table class="checks"><tbody>${rules.map(([k, r]) => `<tr><td>${esc(r.example || k)}</td><td>${r.ask ? `<span class="tag warn">toujours demander</span>` : esc(r.cat || "")}</td><td class="muted">${r.ask ? "" : esc(E.TYPE_LABEL[r.type] || "")}</td><td class="r"><button class="btn ghost small" data-forget="${esc(k)}" type="button">Oublier</button></td></tr>`).join("") || `<tr><td class="muted">Rien pour l'instant.</td></tr>`}</tbody></table></div></section>
-    <section class="panel pad" style="margin-top:14px"><h2>Imports</h2><p class="sub" style="margin:4px 0 10px">Chaque relevé déposé, et les opérations qu'il a ajoutées.</p>
+    <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Imports</h2>${IBTN}</div><p class="sub infotxt" hidden>Chaque relevé déposé, et les opérations qu'il a ajoutées.</p>
       <div class="tablewrap"><table class="checks"><tbody>${data.imports.slice().reverse().map((i) => { const n = data.tx.filter((t) => t.src === i.id), nc = n.filter((t) => !t.ok).length; return `<tr><td class="num">${esc(new Date(i.at).toLocaleDateString("fr-FR"))}</td><td>${esc(i.file)}<div class="sub">${esc(i.subLabel || (data.subs[i.sub] || {}).label || "")}${i.period ? " · " + esc(dFR(i.period.from) + " → " + dFR(i.period.to)) : ""}</div></td><td class="r">${i.added} nouvelle${i.added > 1 ? "s" : ""} · ${i.dup} doublon${i.dup > 1 ? "s" : ""}${nc ? ` · <span class="neg">${nc} à vérifier</span>` : n.length ? ` · <span class="pos">vérifiées</span>` : ""}</td><td class="r">${n.length ? `<button class="btn ghost small" data-src="${i.id}" type="button">Voir</button>` : ""}</td></tr>`; }).join("") || `<tr><td class="muted">Aucun.</td></tr>`}</tbody></table></div></section>`;
   bindSecurityPanel();
   const gr = $("#ghRe"); if (gr) gr.onclick = () => ghDialog();

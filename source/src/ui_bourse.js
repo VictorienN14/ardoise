@@ -33,7 +33,7 @@ function renderBourse(main) {
       <div><div class="k">Plus-values réalisées</div><div class="v num ${T.realized >= 0 ? "pos" : "neg"}">${esc(signed(T.realized).replace(/,\d\d/, ""))}</div><div class="s">ventes depuis le ${esc(dFR(data.startDate))}</div></div>
     </section>
     <section class="panel pad" style="margin-top:14px">
-      <div class="chart-head"><div><h2>Mes positions</h2><div class="sub">${(() => { const d = PF.open.map((p) => p.priceDate).filter(Boolean).sort().pop(); return d ? "Cours du " + esc(dFR(d.slice(0, 10))) : "Aucun cours pour l'instant"; })()} · cours modifiable à la main, ou mis à jour automatiquement avec une clé gratuite</div></div>
+      <div class="chart-head"><div><div class="ttl"><h2>Mes positions</h2>${IBTN}</div><div class="sub">${(() => { const d = PF.open.map((p) => p.priceDate).filter(Boolean).sort().pop(); return d ? "Cours du " + esc(dFR(d.slice(0, 10))) : "Aucun cours pour l'instant"; })()} </div><div class="sub infotxt" hidden>Cours modifiable à la main dans le tableau, ou mis à jour automatiquement avec une clé gratuite.</div></div>
         <div class="row"><button class="btn small" id="mkSet" type="button">${key ? "Clé de cours : configurée" : "Configurer les cours automatiques"}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button">Actualiser les cours</button>` : ""}</div></div>
       <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Compte</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- value</th><th>Poids</th><th>Dividende</th><th>Code</th></tr></thead><tbody>
       ${PF.list.filter((p) => p.qty > 1e-9).map((p) => `<tr>
