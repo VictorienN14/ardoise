@@ -352,7 +352,7 @@ function renderSyn(main) {
   </tbody></table>`;
   main.innerHTML = `
     ${subHead("Mois par mois", "Revenus, dépenses et épargne de chaque mois · depuis le " + esc(dFR(data.startDate)))}
-    <div class="periods phone-only" id="synMonths">${ms.map((m) => `<button class="chip ${m.month === ui.synM ? "on" : ""}" data-sm="${m.month}" type="button">${esc(monFR(m.month))}</button>`).join("")}</div>
+    <div class="pbar phone-only" id="synMonths">${ms.slice().reverse().map((m) => `<button class="chip ${m.month === ui.synM ? "on" : ""}" data-sm="${m.month}" type="button">${esc(monFR(m.month))}</button>`).join("")}</div>
     <div class="panel tablewrap" style="margin-bottom:22px">${summary}</div>
     <div class="optbar"><h2 style="margin-right:auto">Le détail</h2>
       <button class="btn small" id="synAll" type="button">${ui.synAll ? "Tout replier" : "Tout déplier"}</button></div>
@@ -428,6 +428,7 @@ function renderOps(main) {
   const total = rows.reduce((s, r) => s + r.dep, 0);
   const nAll = data.tx.length, nOk = data.tx.filter((t) => t.ok).length, vu = E.verifiedUntil(data);
   const shownUnchecked = rows.filter((r) => !r.t.ok).length;
+  const nF = ["status", "month", "acct", "type", "cat"].filter((k) => f[k]).length;
   const srcLabel = f.srcs ? (() => { const imps = data.imports.filter((i) => f.srcs.includes(i.id)); return imps.length === 1 ? `import « ${imps[0].file} »` : `${imps.length} imports`; })() : "";
   main.innerHTML = `
     ${opsTabs()}
@@ -437,11 +438,12 @@ function renderOps(main) {
     ${f.srcs ? `<div class="vstrip" style="background:var(--accent-soft);border-color:transparent"><span>Opérations ajoutées par ${esc(srcLabel)}</span><button class="btn small" id="clrSrc" type="button">Voir toutes les opérations</button></div>` : ""}
     <div class="filters">
       <input type="search" id="fq" placeholder="Rechercher un libellé, un montant…" value="${esc(f.q)}" aria-label="Rechercher">
-      <select id="fs" aria-label="Statut">${optList([{ v: "", l: "Toutes" }, { v: "check", l: "À vérifier" }, { v: "ok", l: "Vérifiées" }, { v: "toclass", l: "À classer" }], f.status)}</select>
+      <button class="btn small ftoggle${nF ? " on" : ""}" id="fToggle" type="button" aria-expanded="${!!ui.fOpen}">Filtres${nF ? " · " + nF : ""}</button>
+      <div class="fsel${ui.fOpen ? " open" : ""}" id="fsel"><select id="fs" aria-label="Statut">${optList([{ v: "", l: "Toutes" }, { v: "check", l: "À vérifier" }, { v: "ok", l: "Vérifiées" }, { v: "toclass", l: "À classer" }], f.status)}</select>
       <select id="fm" aria-label="Mois"><option value="">Tous les mois</option>${C.months.map((m) => `<option value="${m.month}"${f.month === m.month ? " selected" : ""}>${esc(monFR(m.month))}</option>`).join("")}</select>
       <select id="fa" aria-label="Compte"><option value="">Tous les comptes</option><option value="sg"${f.acct === "sg" ? " selected" : ""}>Société Générale</option><option value="revolut"${f.acct === "revolut" ? " selected" : ""}>Revolut</option></select>
       <select id="ft" aria-label="Type"><option value="">Tous les types</option>${optList(typeOpts, f.type)}</select>
-      <select id="fc" aria-label="Catégorie">${catOpts(f.cat, "Toutes les catégories")}</select>
+      <select id="fc" aria-label="Catégorie">${catOpts(f.cat, "Toutes les catégories")}</select></div>
       ${f.fam ? `<button class="chip on" id="clrFam" type="button">${esc(f.fam)} ✕</button>` : ""}
       <span class="sp"></span><span class="muted num">${rows.length} opération${rows.length > 1 ? "s" : ""}${total ? " · dépenses réelles " + esc(eur(total)) : ""}</span>
     </div>
@@ -460,6 +462,7 @@ function renderOps(main) {
     const ids = rows.filter((r) => !r.t.ok).map((r) => r.t.id);
     dialog("Valider " + ids.length + " opérations ?", `<p>Elles seront marquées comme vérifiées. Leur catégorie ne changera plus quand tu classeras des opérations semblables plus tard.</p>`, [{ label: "Annuler" }, { label: "Valider", primary: true, fn: () => { E.validate(data, ids, true); after(ids.length + " opérations vérifiées."); } }]);
   };
+  $("#fToggle").onclick = () => { ui.fOpen = !ui.fOpen; $("#fsel").classList.toggle("open", ui.fOpen); $("#fToggle").setAttribute("aria-expanded", ui.fOpen); };
   const mb = $("#moreBtn"); if (mb) mb.onclick = () => { ui.limit += 250; renderOps(main); };
   bindOpRows($("#opsBody"));
   if (ui.open) { const el = $(`tr[data-id="${ui.open}"]`); if (el && ui._scrollTo) { el.scrollIntoView({ block: "center" }); ui._scrollTo = false; } }
@@ -478,7 +481,7 @@ function opRow(r) {
   return `<tr class="main${neutral ? " neutral" : ""}${toClass ? " toclass" : ""}${t.ok ? "" : " unverified"}" data-id="${t.id}">
     <td><button class="vbtn ${t.ok ? "on" : ""}" data-val="${t.id}" type="button" title="${t.ok ? "Vérifiée · cliquer pour remettre à vérifier" : "Marquer comme vérifiée"}" aria-pressed="${t.ok}">${ic("check")}</button></td>
     <td class="date num">${esc(dShort(t.date))}</td>
-    <td style="min-width:0"><div class="opcell">${avatar(t, r.cat)}<div class="tx"><span class="acct">${esc(accShort(t))}</span> <span class="lbl">${esc(t.label)}</span>${rowStatus(r)}${t.note ? `<div class="sub">${esc(t.note)}</div>` : ""}</div></div></td>
+    <td style="min-width:0"><div class="opcell">${avatar(t, r.cat)}<div class="tx"><span class="acct">${esc(accShort(t))}</span> <span class="lbl">${esc(t.label)}</span><span class="dsk">${rowStatus(r)}${t.note ? `<div class="sub">${esc(t.note)}</div>` : ""}</span><div class="phsub">${esc(dShort(t.date))} · ${esc(accShort(t))} · <span class="${toClass ? "flagtxt" : ""}">${esc(toClass ? "À classer" : r.cat || t.cat || "")}</span>${rowStatus(r)}</div></div></div></td>
     <td class="amt ${t.amount > 0 ? "in" : ""}">${esc(signed(t.amount))}</td>
     <td><select class="csel${toClass ? " flag" : ""}" aria-label="Catégorie">${catOpts(t.cat)}</select></td>
     <td><select class="tsel" aria-label="Type">${optList(typeOpts, t.type)}</select></td>
@@ -497,7 +500,7 @@ function detailRow(r) {
     : `<div class="field"><span>${t.amount > 0 ? "Ce remboursement correspond à…" : "Remboursé (en partie) par…"}</span>
       <div class="cands" id="cands">${cands.map((c) => `<label class="cand"><input type="checkbox" value="${c.t.id}"${ui.linkSel.has(c.t.id) ? " checked" : ""}><span class="muted num">${esc(dShort(c.t.date))}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.t.label)}${c.hint ? ` <span class="tag learn">${esc(c.hint)}</span>` : ""}</span><span class="amt ${c.t.amount > 0 ? "pos" : ""}">${esc(signed(c.t.amount))}</span></label>`).join("") || `<div class="muted" style="padding:6px">Rien à rattacher dans les 60 jours : seuls les ${t.amount > 0 ? "dépenses et frais" : "remboursements reçus"} pas encore rapprochés sont proposés.</div>`}</div>
       ${cands.length ? `<div class="row"><button class="btn small primary" data-act="link" type="button">Lier la sélection</button><span class="muted" id="linkSum"></span></div>` : ""}</div>`;
-  return `<tr class="detail" data-for="${t.id}"><td colspan="6"><div class="detail-grid">
+  return `<tr class="detail" data-for="${t.id}"><td colspan="6"><div class="phcat"><label class="field">Catégorie<select data-k="cat">${catOpts(t.cat)}</select></label><label class="field">Type<select data-k="type">${optList(typeOpts, t.type)}</select></label></div><div class="detail-grid">
     <div class="field"><label class="field">Libellé affiché<input data-k="label" value="${esc(t.label)}"></label>
       <label class="field">Note<input data-k="note" value="${esc(t.note || "")}" placeholder="Ex. place de match remboursée par un ami"></label>
       ${t.type === "epargne" ? `<label class="field">Vers quel placement ?<select data-k="cp"><option value="">— choisir —</option>${optList(assetsOpts, t.cp || "")}</select></label>` : ""}

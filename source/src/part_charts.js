@@ -101,3 +101,16 @@ function drawBars() {
 }
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (data && (ui.view === "dash" || ui.view === "pat")) render(); }, 150); });
 
+
+/* téléphone : glisser horizontalement sur un graphique fait défiler la courbe, pas la page */
+(function () {
+  let st = null;
+  document.addEventListener("touchstart", (e) => { const c = e.target.closest && e.target.closest(".chart"); st = c && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dir: null } : null; }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!st || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (!st.dir) { const dx = Math.abs(t.clientX - st.x), dy = Math.abs(t.clientY - st.y); st.dir = dx >= dy * 0.7 ? "h" : "v"; }
+    if (st.dir === "h" && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener("touchend", () => { st = null; }, { passive: true });
+})();

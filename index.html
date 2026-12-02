@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1">
 <title>Ardoise</title>
 <meta name="theme-color" content="#1A2A70">
 <script>try{var t=localStorage.getItem("ardoise-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
@@ -355,7 +355,6 @@ tr.mark td{padding:6px 10px;background:var(--good-soft);color:var(--good);font-s
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{overflow-x:clip}
 .phone-only{display:none}
-@media (pointer:coarse){input,select,textarea{font-size:16px!important}}
 @media (max-width:640px){
   .phone-only{display:flex}
   .ph-hide{display:none!important}
@@ -444,6 +443,45 @@ button.alertline{cursor:pointer}
   .entry-v{font-size:22px}
   .top-in{gap:4px;padding-top:10px}.top-row{gap:8px;flex-wrap:nowrap}.tabs{gap:0}.top .tab{flex:1;text-align:center;padding:8px 4px 10px}
   .top .brand{font-size:18px;gap:8px}.top .brand svg{width:26px;height:26px}.hbtn{padding:0 9px;font-size:12.5px;gap:5px}
+}
+
+/* v5 : filtres repliables, ligne d'opération compacte, cartes de frais */
+@media (min-width:641px){.phone-only{display:none!important}}
+.fsel{display:contents}
+.ftoggle,.phsub,.phcat{display:none}
+.flagtxt{color:var(--warn);font-weight:600}
+.chart{touch-action:pan-y pinch-zoom}
+@media (max-width:640px){
+  .vstrip{gap:8px 10px;padding:9px 12px;font-size:13px}
+  .vstrip .prog{min-width:80px}
+  .filters{gap:6px;margin-bottom:10px}
+  .filters input[type=search]{flex:1;width:auto;padding:6px 9px;font-size:14px}
+  .ftoggle{display:inline-flex}
+  .ftoggle.on{border-color:var(--accent);color:var(--accent)}
+  .fsel{display:none;width:100%;grid-template-columns:1fr 1fr;gap:6px}
+  .fsel.open{display:grid}
+  .fsel select{width:100%;font-size:13px;padding:5px 7px}
+  .fsel select#fc{grid-column:1/-1}
+  .filters>.sp{display:none}
+  .filters>.muted{width:100%;font-size:12px}
+  /* opération sur une ligne : libellé et montant, puis date · compte · catégorie en petit */
+  .ops tr.main{grid-template-columns:26px minmax(0,1fr) auto;grid-template-areas:"v l a";gap:10px;padding:9px 10px 9px 6px;align-items:center}
+  .ops tr.main td:nth-child(1){align-self:center}
+  .ops tr.main td:nth-child(2),.ops tr.main td:nth-child(5),.ops tr.main td:nth-child(6){display:none}
+  .ops tr.main td:nth-child(4){align-self:center;font-size:14px}
+  .ops .vbtn{transform:scale(.88)}
+  .ops .opcell{gap:9px}
+  .ops .tx>.acct,.ops .tx>.dsk{display:none}
+  .ops .tx .lbl{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+  .phsub{display:block;font-size:12px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+  .phsub .tag{font-size:10.5px;padding:0 6px;margin-left:5px}
+  .phcat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+  .phcat select{width:100%}
+  /* frais & remboursements : texte sur toute la largeur, boutons dessous */
+  .sug{grid-template-columns:minmax(0,1fr);gap:8px;padding:11px 12px}
+  .sug>.row{justify-content:flex-end;gap:8px}
+  .sug>.row .btn{padding:5px 10px}
+  .pbar.phone-only{display:flex}
 }
 </style>
 </head>
@@ -2414,6 +2452,19 @@ function drawBars() {
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (data && (ui.view === "dash" || ui.view === "pat")) render(); }, 150); });
 
 
+/* téléphone : glisser horizontalement sur un graphique fait défiler la courbe, pas la page */
+(function () {
+  let st = null;
+  document.addEventListener("touchstart", (e) => { const c = e.target.closest && e.target.closest(".chart"); st = c && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dir: null } : null; }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!st || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (!st.dir) { const dx = Math.abs(t.clientX - st.x), dy = Math.abs(t.clientY - st.y); st.dir = dx >= dy * 0.7 ? "h" : "v"; }
+    if (st.dir === "h" && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener("touchend", () => { st = null; }, { passive: true });
+})();
+
 /* ---------------------------------------------------------------- icônes */
 const ICONS = {
   home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z", key: "M8.5 15.5a4 4 0 1 1 5.6-5.6 4 4 0 0 1-5.6 5.6zM14 10l7-7M18 6l2 2M16 8l2 2",
@@ -2768,7 +2819,7 @@ function renderSyn(main) {
   </tbody></table>`;
   main.innerHTML = `
     ${subHead("Mois par mois", "Revenus, dépenses et épargne de chaque mois · depuis le " + esc(dFR(data.startDate)))}
-    <div class="periods phone-only" id="synMonths">${ms.map((m) => `<button class="chip ${m.month === ui.synM ? "on" : ""}" data-sm="${m.month}" type="button">${esc(monFR(m.month))}</button>`).join("")}</div>
+    <div class="pbar phone-only" id="synMonths">${ms.slice().reverse().map((m) => `<button class="chip ${m.month === ui.synM ? "on" : ""}" data-sm="${m.month}" type="button">${esc(monFR(m.month))}</button>`).join("")}</div>
     <div class="panel tablewrap" style="margin-bottom:22px">${summary}</div>
     <div class="optbar"><h2 style="margin-right:auto">Le détail</h2>
       <button class="btn small" id="synAll" type="button">${ui.synAll ? "Tout replier" : "Tout déplier"}</button></div>
@@ -2844,6 +2895,7 @@ function renderOps(main) {
   const total = rows.reduce((s, r) => s + r.dep, 0);
   const nAll = data.tx.length, nOk = data.tx.filter((t) => t.ok).length, vu = E.verifiedUntil(data);
   const shownUnchecked = rows.filter((r) => !r.t.ok).length;
+  const nF = ["status", "month", "acct", "type", "cat"].filter((k) => f[k]).length;
   const srcLabel = f.srcs ? (() => { const imps = data.imports.filter((i) => f.srcs.includes(i.id)); return imps.length === 1 ? `import « ${imps[0].file} »` : `${imps.length} imports`; })() : "";
   main.innerHTML = `
     ${opsTabs()}
@@ -2853,11 +2905,12 @@ function renderOps(main) {
     ${f.srcs ? `<div class="vstrip" style="background:var(--accent-soft);border-color:transparent"><span>Opérations ajoutées par ${esc(srcLabel)}</span><button class="btn small" id="clrSrc" type="button">Voir toutes les opérations</button></div>` : ""}
     <div class="filters">
       <input type="search" id="fq" placeholder="Rechercher un libellé, un montant…" value="${esc(f.q)}" aria-label="Rechercher">
-      <select id="fs" aria-label="Statut">${optList([{ v: "", l: "Toutes" }, { v: "check", l: "À vérifier" }, { v: "ok", l: "Vérifiées" }, { v: "toclass", l: "À classer" }], f.status)}</select>
+      <button class="btn small ftoggle${nF ? " on" : ""}" id="fToggle" type="button" aria-expanded="${!!ui.fOpen}">Filtres${nF ? " · " + nF : ""}</button>
+      <div class="fsel${ui.fOpen ? " open" : ""}" id="fsel"><select id="fs" aria-label="Statut">${optList([{ v: "", l: "Toutes" }, { v: "check", l: "À vérifier" }, { v: "ok", l: "Vérifiées" }, { v: "toclass", l: "À classer" }], f.status)}</select>
       <select id="fm" aria-label="Mois"><option value="">Tous les mois</option>${C.months.map((m) => `<option value="${m.month}"${f.month === m.month ? " selected" : ""}>${esc(monFR(m.month))}</option>`).join("")}</select>
       <select id="fa" aria-label="Compte"><option value="">Tous les comptes</option><option value="sg"${f.acct === "sg" ? " selected" : ""}>Société Générale</option><option value="revolut"${f.acct === "revolut" ? " selected" : ""}>Revolut</option></select>
       <select id="ft" aria-label="Type"><option value="">Tous les types</option>${optList(typeOpts, f.type)}</select>
-      <select id="fc" aria-label="Catégorie">${catOpts(f.cat, "Toutes les catégories")}</select>
+      <select id="fc" aria-label="Catégorie">${catOpts(f.cat, "Toutes les catégories")}</select></div>
       ${f.fam ? `<button class="chip on" id="clrFam" type="button">${esc(f.fam)} ✕</button>` : ""}
       <span class="sp"></span><span class="muted num">${rows.length} opération${rows.length > 1 ? "s" : ""}${total ? " · dépenses réelles " + esc(eur(total)) : ""}</span>
     </div>
@@ -2876,6 +2929,7 @@ function renderOps(main) {
     const ids = rows.filter((r) => !r.t.ok).map((r) => r.t.id);
     dialog("Valider " + ids.length + " opérations ?", `<p>Elles seront marquées comme vérifiées. Leur catégorie ne changera plus quand tu classeras des opérations semblables plus tard.</p>`, [{ label: "Annuler" }, { label: "Valider", primary: true, fn: () => { E.validate(data, ids, true); after(ids.length + " opérations vérifiées."); } }]);
   };
+  $("#fToggle").onclick = () => { ui.fOpen = !ui.fOpen; $("#fsel").classList.toggle("open", ui.fOpen); $("#fToggle").setAttribute("aria-expanded", ui.fOpen); };
   const mb = $("#moreBtn"); if (mb) mb.onclick = () => { ui.limit += 250; renderOps(main); };
   bindOpRows($("#opsBody"));
   if (ui.open) { const el = $(`tr[data-id="${ui.open}"]`); if (el && ui._scrollTo) { el.scrollIntoView({ block: "center" }); ui._scrollTo = false; } }
@@ -2894,7 +2948,7 @@ function opRow(r) {
   return `<tr class="main${neutral ? " neutral" : ""}${toClass ? " toclass" : ""}${t.ok ? "" : " unverified"}" data-id="${t.id}">
     <td><button class="vbtn ${t.ok ? "on" : ""}" data-val="${t.id}" type="button" title="${t.ok ? "Vérifiée · cliquer pour remettre à vérifier" : "Marquer comme vérifiée"}" aria-pressed="${t.ok}">${ic("check")}</button></td>
     <td class="date num">${esc(dShort(t.date))}</td>
-    <td style="min-width:0"><div class="opcell">${avatar(t, r.cat)}<div class="tx"><span class="acct">${esc(accShort(t))}</span> <span class="lbl">${esc(t.label)}</span>${rowStatus(r)}${t.note ? `<div class="sub">${esc(t.note)}</div>` : ""}</div></div></td>
+    <td style="min-width:0"><div class="opcell">${avatar(t, r.cat)}<div class="tx"><span class="acct">${esc(accShort(t))}</span> <span class="lbl">${esc(t.label)}</span><span class="dsk">${rowStatus(r)}${t.note ? `<div class="sub">${esc(t.note)}</div>` : ""}</span><div class="phsub">${esc(dShort(t.date))} · ${esc(accShort(t))} · <span class="${toClass ? "flagtxt" : ""}">${esc(toClass ? "À classer" : r.cat || t.cat || "")}</span>${rowStatus(r)}</div></div></div></td>
     <td class="amt ${t.amount > 0 ? "in" : ""}">${esc(signed(t.amount))}</td>
     <td><select class="csel${toClass ? " flag" : ""}" aria-label="Catégorie">${catOpts(t.cat)}</select></td>
     <td><select class="tsel" aria-label="Type">${optList(typeOpts, t.type)}</select></td>
@@ -2913,7 +2967,7 @@ function detailRow(r) {
     : `<div class="field"><span>${t.amount > 0 ? "Ce remboursement correspond à…" : "Remboursé (en partie) par…"}</span>
       <div class="cands" id="cands">${cands.map((c) => `<label class="cand"><input type="checkbox" value="${c.t.id}"${ui.linkSel.has(c.t.id) ? " checked" : ""}><span class="muted num">${esc(dShort(c.t.date))}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.t.label)}${c.hint ? ` <span class="tag learn">${esc(c.hint)}</span>` : ""}</span><span class="amt ${c.t.amount > 0 ? "pos" : ""}">${esc(signed(c.t.amount))}</span></label>`).join("") || `<div class="muted" style="padding:6px">Rien à rattacher dans les 60 jours : seuls les ${t.amount > 0 ? "dépenses et frais" : "remboursements reçus"} pas encore rapprochés sont proposés.</div>`}</div>
       ${cands.length ? `<div class="row"><button class="btn small primary" data-act="link" type="button">Lier la sélection</button><span class="muted" id="linkSum"></span></div>` : ""}</div>`;
-  return `<tr class="detail" data-for="${t.id}"><td colspan="6"><div class="detail-grid">
+  return `<tr class="detail" data-for="${t.id}"><td colspan="6"><div class="phcat"><label class="field">Catégorie<select data-k="cat">${catOpts(t.cat)}</select></label><label class="field">Type<select data-k="type">${optList(typeOpts, t.type)}</select></label></div><div class="detail-grid">
     <div class="field"><label class="field">Libellé affiché<input data-k="label" value="${esc(t.label)}"></label>
       <label class="field">Note<input data-k="note" value="${esc(t.note || "")}" placeholder="Ex. place de match remboursée par un ami"></label>
       ${t.type === "epargne" ? `<label class="field">Vers quel placement ?<select data-k="cp"><option value="">— choisir —</option>${optList(assetsOpts, t.cp || "")}</select></label>` : ""}
