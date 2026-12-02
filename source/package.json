@@ -1,0 +1,13 @@
+{
+  "name": "ardoise",
+  "private": true,
+  "description": "Ardoise : suivi personnel des comptes, du patrimoine et du portefeuille",
+  "scripts": {
+    "template": "python3 build/make_template.py build/template.xlsx",
+    "build": "node build/build.js"
+  },
+  "dependencies": {
+    "jszip": "3.10.1",
+    "pdfjs-dist": "3.11.174"
+  }
+}

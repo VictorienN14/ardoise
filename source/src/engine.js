@@ -1,0 +1,1104 @@
+/* Ardoise — moteur (lecture des relevés, classement, calculs).
+   Fonctionne dans le navigateur (window.ArdoiseEngine) et dans Node (module.exports). */
+(function (root) {
+  "use strict";
+
+  /* ------------------------------------------------------------------ *
+   *  Référentiels
+   * ------------------------------------------------------------------ */
+  const TYPES = [
+    { id: "revenu", label: "Revenu" },
+    { id: "depense", label: "Dépense" },
+    { id: "rembourse", label: "Remboursement reçu" },
+    { id: "frais", label: "Frais pro (avancé)" },
+    { id: "rembfrais", label: "Remboursement de frais pro" },
+    { id: "epargne", label: "Épargne / placement" },
+    { id: "interne", label: "Virement entre mes comptes" },
+  ];
+  const TYPE_LABEL = Object.fromEntries(TYPES.map((t) => [t.id, t.label]));
+
+  // Familles (slot = couleur de la palette, 0 = gris) et catégories par défaut.
+  // L'utilisateur peut ensuite ajouter, renommer, fusionner ou supprimer (data.families / data.categories).
+  const UNCLASSED = "À classer";
+  const DEFAULT_FAMILIES = [
+    { name: "Logement", kind: "dep", slot: 1, icon: "home" },
+    { name: "Vie courante", kind: "dep", slot: 3, icon: "basket" },
+    { name: "Repas & sorties", kind: "dep", slot: 2, icon: "fork" },
+    { name: "Transports & voyages", kind: "dep", slot: 7, icon: "train" },
+    { name: "Abonnements", kind: "dep", slot: 5, icon: "play" },
+    { name: "Sport", kind: "dep", slot: 6, icon: "run" },
+    { name: "Shopping", kind: "dep", slot: 4, icon: "bag" },
+    { name: "Autres dépenses", kind: "dep", slot: 0, icon: "dots" },
+    { name: "Revenus", kind: "rev", slot: 6, icon: "in" },
+    { name: "Mouvements", kind: "neutre", slot: 0, icon: "swap" },
+  ];
+  const DEFAULT_CATEGORIES = [
+    ["Loyer", "Logement", "key"], ["Énergie & assurance habitation", "Logement", "bolt"], ["Équipement maison", "Logement", "sofa"],
+    ["Courses", "Vie courante", "basket"], ["Compte commun", "Vie courante", "couple"], ["Téléphone & internet", "Vie courante", "phone"],
+    ["Santé", "Vie courante", "health"], ["Soins & services", "Vie courante", "scissors"],
+    ["Restaurants & bars", "Repas & sorties", "fork"], ["Repas au travail", "Repas & sorties", "tray"], ["Sorties & activités", "Repas & sorties", "ticket"],
+    ["Transports", "Transports & voyages", "train"], ["Voyages", "Transports & voyages", "plane"],
+    ["Streaming & divertissement", "Abonnements", "play"], ["Logiciels & services en ligne", "Abonnements", "cloud"],
+    ["Sport", "Sport", "run"],
+    ["Vêtements & accessoires", "Shopping", "shirt"], ["Shopping divers", "Shopping", "bag"],
+    ["Cadeaux & dons", "Autres dépenses", "gift"], ["Impôts & taxes", "Autres dépenses", "doc"], ["Frais bancaires", "Autres dépenses", "bank"],
+    ["Frais pro", "Autres dépenses", "case"], ["Divers", "Autres dépenses", "dots"], [UNCLASSED, "Autres dépenses", "question"],
+    ["Salaire", "Revenus", "in"], ["Allocations", "Revenus", "in"], ["Ventes", "Revenus", "tag"], ["Revenus divers", "Revenus", "in"],
+    ["Épargne & placements", "Mouvements", "piggy"], ["Virement interne", "Mouvements", "swap"],
+  ].map(([name, family, icon]) => ({ name, family, icon }));
+  // compatibilité : listes à plat (catégories par défaut)
+  const CATEGORIES = DEFAULT_CATEGORIES.map((c) => c.name);
+  const CATS_DEP = DEFAULT_CATEGORIES.filter((c) => DEFAULT_FAMILIES.find((f) => f.name === c.family).kind === "dep").map((c) => c.name);
+  const CATS_REV = DEFAULT_CATEGORIES.filter((c) => c.family === "Revenus").map((c) => c.name);
+  const CATS_OTHER = DEFAULT_CATEGORIES.filter((c) => c.family === "Mouvements").map((c) => c.name);
+
+  const DEFAULT_ASSETS = [
+    { id: "sg", name: "Société Générale — compte courant", kind: "courant", bank: "Société Générale", fromStatements: true },
+    { id: "revolut", name: "Revolut — compte courant", kind: "courant", bank: "Revolut", fromStatements: true },
+    { id: "livret-a", name: "Livret A", kind: "epargne", bank: "Société Générale" },
+    { id: "ldd", name: "LDD", kind: "epargne", bank: "Société Générale" },
+    { id: "pel", name: "PEL", kind: "epargne", bank: "Société Générale" },
+    { id: "revolut-pocket", name: "Revolut — Pocket épargne", kind: "epargne", bank: "Revolut" },
+    { id: "pea", name: "PEA", kind: "bourse", bank: "BoursoBank" },
+    { id: "revolut-titres", name: "Revolut — compte-titres", kind: "bourse", bank: "Revolut" },
+    { id: "crypto", name: "Revolut — crypto", kind: "crypto", bank: "Revolut" },
+    { id: "assurance-vie", name: "Assurance vie", kind: "av", bank: "" },
+  ];
+  const ASSET_KIND_LABEL = { courant: "Trésorerie", epargne: "Livrets", bourse: "Bourse", crypto: "Crypto", av: "Assurance vie" };
+
+  function emptyData(startDate) {
+    return {
+      app: "ardoise", version: 3,
+      families: DEFAULT_FAMILIES.map((f) => ({ ...f })),
+      categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+      settings: { logos: false },
+      startDate: startDate || "2026-09-01",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      assets: DEFAULT_ASSETS.map((a) => ({ ...a })),
+      subs: {},          // sous-comptes bancaires : { id: {asset, label, anchor:{date,solde}} }
+      tx: [],
+      groups: {},        // { gid: {note} }
+      rules: {},         // règles apprises : { key: {cat,type,cp,label} }
+      valuations: [],    // [{asset,date,value}]
+      checkpoints: [],   // soldes imprimés sur les relevés
+      imports: [],
+      dismissed: {},     // suggestions de rapprochement écartées
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Catégories modifiables
+   * ------------------------------------------------------------------ */
+  function cats(data) { return (data && data.categories) || DEFAULT_CATEGORIES; }
+  function fams(data) { return (data && data.families) || DEFAULT_FAMILIES; }
+  function knownCat(data, name) { return cats(data).some((c) => c.name === name); }
+  function famOf(data, cat) { const c = cats(data).find((x) => x.name === cat); return c ? c.family : "Autres dépenses"; }
+  function famInfo(data, fam) { return fams(data).find((f) => f.name === fam) || { name: fam, kind: "dep", slot: 0, icon: "dots" }; }
+  function catInfo(data, cat) { const c = cats(data).find((x) => x.name === cat) || { name: cat, family: "Autres dépenses", icon: "" }; const f = famInfo(data, c.family); return { ...c, icon: c.icon || f.icon, slot: f.slot, kind: f.kind }; }
+
+  function addCategory(data, name, family) {
+    name = String(name || "").trim(); if (!name) return "Donne un nom à la catégorie.";
+    if (knownCat(data, name)) return "Cette catégorie existe déjà.";
+    data.categories.push({ name, family, icon: "" }); touch(data); return null;
+  }
+  function renameCategory(data, from, to) {
+    to = String(to || "").trim(); if (!to || from === to) return null;
+    if (from === UNCLASSED) return "« À classer » ne peut pas être renommée.";
+    if (knownCat(data, to)) return mergeCategory(data, from, to);
+    const c = data.categories.find((x) => x.name === from); if (!c) return null;
+    c.name = to;
+    for (const t of data.tx) if (t.cat === from) t.cat = to;
+    for (const r of Object.values(data.rules)) if (r.cat === from) r.cat = to;
+    touch(data); return null;
+  }
+  // Fusionne « from » dans « into » (ou la supprime en déplaçant ses opérations)
+  function mergeCategory(data, from, into) {
+    if (from === UNCLASSED) return "« À classer » ne peut pas être supprimée.";
+    if (!knownCat(data, into)) return "Catégorie de destination inconnue.";
+    for (const t of data.tx) if (t.cat === from) t.cat = into;
+    for (const r of Object.values(data.rules)) if (r.cat === from) r.cat = into;
+    data.categories = data.categories.filter((x) => x.name !== from);
+    touch(data); return null;
+  }
+  function moveCategory(data, name, family) { const c = data.categories.find((x) => x.name === name); if (c) { c.family = family; touch(data); } }
+  function addFamily(data, name) {
+    name = String(name || "").trim(); if (!name) return "Donne un nom à la famille.";
+    if (data.families.some((f) => f.name === name)) return "Cette famille existe déjà.";
+    const used = new Set(data.families.filter((f) => f.kind === "dep").map((f) => f.slot));
+    const slot = [1, 2, 3, 4, 5, 6, 7].find((k) => !used.has(k)) || 0;
+    data.families.splice(data.families.findIndex((f) => f.kind !== "dep"), 0, { name, kind: "dep", slot, icon: "dots" });
+    touch(data); return null;
+  }
+  function renameFamily(data, from, to) {
+    to = String(to || "").trim(); if (!to || from === to) return null;
+    if (data.families.some((f) => f.name === to)) return "Cette famille existe déjà.";
+    const f = data.families.find((x) => x.name === from); if (!f) return null;
+    f.name = to; for (const c of data.categories) if (c.family === from) c.family = to;
+    touch(data); return null;
+  }
+  function deleteFamily(data, name, into) {
+    if (data.categories.some((c) => c.family === name) && !into) return "Choisis où déplacer ses catégories.";
+    for (const c of data.categories) if (c.family === name) c.family = into;
+    data.families = data.families.filter((f) => f.name !== name); touch(data); return null;
+  }
+
+  // Passage des données de la version 1 (catégories à plat) à la version 2
+  function migrateCatV1(cat, text) {
+    const h = squash(text);
+    switch (cat) {
+      case "Logement": return /loyer/.test(h) ? "Loyer" : "Énergie & assurance habitation";
+      case "Abonnements & logiciels": return /netflix|spotify|disney|prime|deezer|canal|youtube|applemusic|crunchyroll|paramount/.test(h) ? "Streaming & divertissement" : "Logiciels & services en ligne";
+      case "Shopping": return /uniqlo|zara|asos|mango|pullandbear|gymshark|celio|kiabi|nike|adidas|zalando|bershka/.test(h) ? "Vêtements & accessoires" : /castorama|leroy|ikea|conforama|maisonsdumonde|darty|boulanger/.test(h) ? "Équipement maison" : "Shopping divers";
+      case "Sport & loisirs": return /gymshark/.test(h) ? "Vêtements & accessoires" : /gymlib|basicfit|fitness|athletisme|lefive|decathlon|anybuddy|wellpass|sport/.test(h) ? "Sport" : "Sorties & activités";
+      default: return cat;
+    }
+  }
+  function migrate(data) {
+    if (!data || data.app !== "ardoise") return { migrated: false };
+    let migrated = false;
+    if (!data.version || data.version < 2) {
+      migrated = true;
+      for (const t of data.tx) { t.cat = migrateCatV1(t.cat, t.label + " " + t.raw + " " + (t.key || "")); t.ok = !!t.byUser; }
+      for (const [k, r] of Object.entries(data.rules)) if (r.cat) r.cat = migrateCatV1(r.cat, (r.example || "") + " " + k);
+      data.families = DEFAULT_FAMILIES.map((f) => ({ ...f }));
+      data.categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+      data.settings = data.settings || { logos: false };
+      // un remboursement rattaché prend la catégorie de sa dépense
+      const firstOut = {};
+      for (const t of data.tx) if (t.group && t.amount < 0 && !firstOut[t.group]) firstOut[t.group] = t.cat;
+      for (const t of data.tx) if (t.group && t.amount > 0 && t.type === "rembourse" && firstOut[t.group]) t.cat = firstOut[t.group];
+      data.version = 2; migrated = true;
+    }
+    data.settings = data.settings || { logos: false };
+    if (data.version < 3) {
+      if (!holderTokens(data).length) inferHolder(data);
+      // ce que l'ancien code savait sur tes interlocuteurs (propriétaire, employeur…) devient une règle privée, stockée dans tes données
+      for (const t of data.tx) {
+        if (!t.key || data.rules[t.key] || t.cat === UNCLASSED || t.type === "interne") continue;
+        data.rules[t.key] = { cat: t.cat, type: t.type, cp: t.cp || undefined, label: t.label, example: t.label, at: new Date().toISOString() };
+      }
+      data.version = 3; migrated = true;
+    }
+    for (const a of DEFAULT_ASSETS) if (!data.assets.some((x) => x.id === a.id)) data.assets.push({ ...a });
+    // toute catégorie utilisée mais inconnue rejoint « Autres dépenses »
+    for (const t of data.tx) if (t.cat && !knownCat(data, t.cat)) data.categories.push({ name: t.cat, family: "Autres dépenses", icon: "" });
+    for (const t of data.tx) if (t.ok == null) t.ok = !!t.byUser;
+    return { migrated };
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Utilitaires
+   * ------------------------------------------------------------------ */
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const pad = (n) => String(n).padStart(2, "0");
+  function isoAdd(iso, days) {
+    const d = new Date(iso + "T12:00:00Z");
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+  function daysBetween(a, b) {
+    return Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+  }
+  function stripAccents(s) { return s.normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+  function norm(s) {
+    return stripAccents(String(s || "").toLowerCase())
+      .replace(/[^a-z0-9]+/g, " ").replace(/\b\d+\b/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function squash(s) { return norm(s).replace(/ /g, ""); }
+  function titleCase(s) {
+    return String(s || "").toLowerCase().replace(/(^|[\s\-'(])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
+  }
+  function frNum(s) {
+    // "2.364,67" | "5 629,45€" | "-12,00"
+    const t = String(s).replace(/[€\s  ]/g, "").replace(/\./g, "").replace(",", ".");
+    return parseFloat(t);
+  }
+  function enNum(s) { return parseFloat(String(s).replace(/[€,\s]/g, "")); }
+  function uid(prefix) { return (prefix || "") + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+
+  const FR_MONTHS = { janv: 1, janvier: 1, fevr: 2, fevrier: 2, mars: 3, avr: 4, avril: 4, mai: 5, juin: 6, juil: 7, juillet: 7, aout: 8, sept: 9, septembre: 9, oct: 10, octobre: 10, nov: 11, novembre: 11, dec: 12, decembre: 12 };
+  const EN_MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  function parseFrDate(s) { // "1 nov. 2026" | "25 novembre 2026"
+    const m = stripAccents(String(s).toLowerCase()).match(/^(\d{1,2})\s+([a-z]+)\.?\s+(\d{4})$/);
+    if (!m || !FR_MONTHS[m[2]]) return null;
+    return `${m[3]}-${pad(FR_MONTHS[m[2]])}-${pad(+m[1])}`;
+  }
+  function parseEnDate(s) { // "Jun 2, 2026" | "June 2, 2026"
+    const m = String(s).match(/^([A-Za-z]{3})[a-z]*\.? (\d{1,2}), (\d{4})$/);
+    if (!m) return null;
+    const mo = EN_MONTHS[m[1].toLowerCase()];
+    return mo ? `${m[3]}-${pad(mo)}-${pad(+m[2])}` : null;
+  }
+  const dmy = (s) => { const [d, m, y] = s.split("/"); return `${y}-${m}-${d}`; };
+
+  /* ------------------------------------------------------------------ *
+   *  Lecture PDF (items pdf.js : {str,x,y,w} par page)
+   * ------------------------------------------------------------------ */
+  function groupLines(items) {
+    const rows = [];
+    const sorted = items.filter((i) => i.str && i.str.trim() !== "").slice().sort((a, b) => b.y - a.y || a.x - b.x);
+    for (const it of sorted) {
+      const last = rows[rows.length - 1];
+      if (last && Math.abs(last.y - it.y) <= 2.2) last.items.push(it);
+      else rows.push({ y: it.y, items: [it] });
+    }
+    return rows.map((r) => r.items.sort((a, b) => a.x - b.x));
+  }
+  const lineText = (ln) => ln.map((w) => w.str.trim()).join(" ").replace(/\s+/g, " ").trim();
+
+  function detectPdfKind(fullText) {
+    const t = fullText.replace(/\s+/g, " ");
+    if (/OPERATION DE BOURSE/i.test(t) && /(boursobank|boursorama)/i.test(t)) return "bourse";
+    if (/Revolut/i.test(t) && /(Relev[ée] EUR|EUR Statement|Transactions du compte|Account transactions)/i.test(t)) return "revolut";
+    if (/Soci[ée]t[ée] ?G[ée]n[ée]rale/i.test(t) && /RELEV/i.test(t)) return "sg";
+    return null;
+  }
+
+  // ---------- Société Générale ----------
+  const SG_NUM = /^\d{1,3}(\.\d{3})*,\d{2}$/;
+  const SG_DATE = /^\d{2}\/\d{2}\/\d{4}$/;
+  function parseSG(pages) {
+    const out = { kind: "sg", txs: [], markers: [], opening: null, closing: null, period: null, agency: null, account: null, warnings: [] };
+    let cur = null, stop = false;
+    let colDeb = 455, colCre = 535;
+    const push = () => { if (cur) { out.txs.push(cur); cur = null; } };
+    for (const pg of pages) {
+      const lines = groupLines(pg);
+      for (const ln of lines) {
+        const txt = lineText(ln);
+        const sq = txt.replace(/\s/g, "");
+        // en-tête des colonnes
+        const deb = ln.find((w) => /^D[ée]bit$/.test(w.str.trim()));
+        const cre = ln.find((w) => /^Cr[ée]dit$/.test(w.str.trim()));
+        if (deb && cre) { colDeb = deb.x + deb.w / 2; colCre = cre.x + cre.w / 2; push(); stop = false; continue; }
+        if (!out.agency) { const m = txt.match(/Votre ?agence\s*([A-ZÉÈÀÇ' \-]+?)\s*$/); if (m && m[1].trim().length > 2) out.agency = m[1].trim(); }
+        if (!out.account) { const m = sq.match(/n°(\d{11,})/); if (m) out.account = m[1]; }
+        if (!out.holder) { const m = txt.match(/\b(?:M|MR|MME|MLLE)\.?\s+([A-ZÀ-Ü][A-ZÀ-Ü'\-]+(?:\s+[A-ZÀ-Ü][A-ZÀ-Ü'\-]+)+)\s*$/); if (m) out.holder = m[1]; }
+        if (!out.period) { const m = sq.match(/du(\d{2}\/\d{2}\/\d{4})au(\d{2}\/\d{2}\/\d{4})/); if (m) out.period = { from: dmy(m[1]), to: dmy(m[2]) }; }
+        // montants de la ligne
+        let amt = null, side = null;
+        for (const w of ln) {
+          const t = w.str.trim();
+          if (SG_NUM.test(t)) {
+            const c = w.x + w.w / 2;
+            amt = frNum(t);
+            side = Math.abs(c - colDeb) < Math.abs(c - colCre) ? "D" : "C";
+          }
+        }
+        let m;
+        if ((m = sq.match(/SOLDEPR[ÉE]C[ÉE]DENTAU(\d{2}\/\d{2}\/\d{4})/i))) {
+          push(); stop = true;
+          if (amt != null) out.opening = { date: dmy(m[1]), solde: side === "D" ? -amt : amt };
+          continue;
+        }
+        if ((m = sq.match(/NOUVEAUSOLDEAU(\d{2}\/\d{2}\/\d{4})([+\-])?([\d.]+,\d{2})/i))) {
+          push(); stop = true;
+          out.closing = { date: dmy(m[1]), solde: (m[2] === "-" ? -1 : 1) * frNum(m[3]) };
+          continue;
+        }
+        if ((m = sq.match(/SOLDEAU(\d{2}\/\d{2}\/\d{4})([+\-])?([\d.]+,\d{2})/i))) {
+          push(); stop = true;
+          out.markers.push({ date: dmy(m[1]), solde: (m[2] === "-" ? -1 : 1) * frNum(m[3]) });
+          continue;
+        }
+        if (/TOTAUXDESMOUVEMENTS/i.test(sq)) { push(); stop = true; continue; }
+        const d0 = ln[0] && SG_DATE.test(ln[0].str.trim());
+        const d1 = ln[1] && SG_DATE.test(ln[1].str.trim());
+        if (d0 && d1 && amt != null) {
+          push(); stop = false;
+          const nature = ln.slice(2).filter((w) => !SG_NUM.test(w.str.trim())).map((w) => w.str.trim()).join(" ");
+          cur = { date: dmy(ln[0].str.trim()), vdate: dmy(ln[1].str.trim()), amount: side === "D" ? -amt : amt, lines: [nature] };
+          continue;
+        }
+        if (/suite\s*>>>|Depuis ?l|r[ée]clamation|^Date Valeur|RELEV[ÉE]/i.test(txt)) { push(); stop = true; continue; }
+        if (cur && !stop) {
+          if (/^(BGSY|:|°N|EMEDA|N°\s?ADEME)/.test(txt) || txt.length < 2) continue;
+          if (cur.lines.length < 12) cur.lines.push(txt);
+        }
+      }
+    }
+    push();
+    // champs structurés
+    for (const t of out.txs) {
+      const joined = t.lines.join("\n");
+      const get = (k) => { const re = new RegExp("(?:^|\\n|\\s)" + k + "\\s?:\\s?([^\\n]+)", "i"); const mm = joined.match(re); return mm ? mm[1].trim() : ""; };
+      t.party = (get("DE") || get("POUR")).replace(/\s+\d{4}\s?[A-Z]{2}.*$/, "").replace(/\s*IBAN.*$/i, "").trim();
+      t.motif = get("MOTIF");
+      t.ref = (joined.match(/REF\s?:\s?([A-Za-z0-9]{6,})/i) || [])[1] || "";
+      t.raw = t.lines.join(" · ");
+      t.dir = t.amount < 0 ? "out" : "in";
+      delete t.lines;
+    }
+    // contrôle : solde précédent + mouvements = nouveau solde
+    if (out.opening && out.closing) {
+      const sum = out.txs.reduce((a, t) => a + t.amount, 0);
+      out.check = { ok: Math.abs(r2(out.opening.solde + sum) - out.closing.solde) < 0.005, computed: r2(out.opening.solde + sum), printed: out.closing.solde };
+    }
+    out.sub = "sg:" + (out.agency ? squash(out.agency) : "principal");
+    out.subLabel = "SG" + (out.agency ? " · agence " + titleCase(out.agency) : "");
+    out.asset = "sg";
+    return out;
+  }
+
+  // ---------- Revolut (PDF anglais ou français) ----------
+  const RV_EUR_EN = /^-?€[\d,]+\.\d{2}$/;
+  const RV_EUR_FR = /^-?[\d\s  .]*\d,\d{2}\s?€$/;
+  function rvAmount(s) {
+    const t = s.trim();
+    if (RV_EUR_EN.test(t)) return enNum(t);
+    if (RV_EUR_FR.test(t)) return frNum(t);
+    return null;
+  }
+  function parseRevolut(pages) {
+    const out = { kind: "revolut", txs: [], markers: [], opening: null, closing: null, period: null, warnings: [] };
+    let inTx = false, cur = null;
+    let cOut = 350, cIn = 430, cBal = 530;
+    const push = () => { if (cur) { out.txs.push(cur); cur = null; } };
+    for (const pg of pages) {
+      for (const ln of groupLines(pg)) {
+        const txt = lineText(ln);
+        if (!out.holder && !inTx && /^[A-ZÀ-Ü]{2,}(\s[A-ZÀ-Ü]{2,}){1,4}$/.test(txt) && !/REVOLUT|EUR|IBAN|BIC/.test(txt)) out.holder = txt;
+        const hOut = ln.find((w) => /^(Money out|Argent sortant)$/i.test(w.str.trim()));
+        const hIn = ln.find((w) => /^(Money in|Argent entrant)$/i.test(w.str.trim()));
+        const hBal = ln.find((w) => /^(Balance|Solde)$/i.test(w.str.trim()));
+        if (hOut && hIn) { cOut = hOut.x; cIn = hIn.x; if (hBal) cBal = hBal.x; push(); continue; }
+        // résumé : ouverture / clôture
+        if (/^(Compte \(Compte courant\)|Account \(Current Account\))/i.test(txt) && !out.opening) {
+          const nums = ln.map((w) => rvAmount(w.str)).filter((v) => v != null);
+          if (nums.length >= 4) { out.summary = { opening: nums[0], out: nums[1], in: nums[2], closing: nums[3] }; }
+          continue;
+        }
+        let m;
+        if ((m = txt.match(/^(?:Transactions du compte|Account transactions)\s*:?\s*(?:du|from)\s+(.+?)\s+(?:au|to)\s+(.+)$/i))) {
+          push(); inTx = true;
+          const f = parseFrDate(m[1]) || parseEnDate(m[1]), t = parseFrDate(m[2]) || parseEnDate(m[2]);
+          if (f && t) out.period = { from: f, to: t };
+          continue;
+        }
+        if (/^(En attente|Pending|Annul|Reverted|Rembours[ée]es?\s+du|Transactions (?!du compte)|Pocket)/i.test(txt) && !/^(Transactions du compte|Account transactions)/i.test(txt)) {
+          push(); inTx = false; continue;
+        }
+        if (!inTx) continue;
+        const first = ln[0] ? ln[0].str.trim() : "";
+        let date = parseFrDate(first) || parseEnDate(first);
+        let skip = 1;
+        if (!date && ln.length >= 3) { const c3 = ln.slice(0, 3).map((w) => w.str.trim()).join(" "); date = parseFrDate(c3) || parseEnDate(c3); if (date) skip = 3; }
+        let mOut = null, mIn = null, bal = null;
+        const amtItems = [];
+        for (const w of ln) {
+          const v = rvAmount(w.str);
+          if (v == null) continue;
+          amtItems.push(w);
+          const dO = Math.abs(w.x - cOut), dI = Math.abs(w.x - cIn), dB = Math.abs(w.x - cBal);
+          if (dB <= dO && dB <= dI) bal = v; else if (dO <= dI) mOut = v; else mIn = v;
+        }
+        if (date && bal != null && (mOut != null || mIn != null)) {
+          push();
+          const desc = ln.slice(skip).filter((w) => !amtItems.includes(w)).map((w) => w.str.trim()).join(" ").trim();
+          cur = { date, vdate: date, amount: mIn != null ? mIn : -mOut, balance: bal, party: desc, motif: "", lines: [desc] };
+          continue;
+        }
+        if (/^(Signaler|Report lost|©|Revolut Bank|Relev[ée] EUR|EUR Statement|G[ée]n[ée]r[ée] le|Generated on)/i.test(txt)) { push(); continue; }
+        if (cur && /^(À|A|To|De|From|Référence|Reference|Carte|Card|Taux|Revolut rate)\s?:|^\d[\d\s.,]* [A-Z]{3}$/.test(txt)) cur.lines.push(txt);
+      }
+    }
+    push();
+    for (const t of out.txs) {
+      t.raw = t.lines.join(" · ");
+      const ref = t.raw.match(/(?:Référence|Reference)\s?:\s?([^·]+)/i);
+      t.ref = ref ? ref[1].trim() : "";
+      t.dir = t.amount < 0 ? "out" : "in";
+      delete t.lines;
+    }
+    if (out.txs.length) {
+      const f = out.txs[0];
+      out.opening = { date: isoAdd(f.date, -1), solde: r2(f.balance - f.amount) };
+      if (out.summary) out.opening.solde = out.summary.opening;
+      if (out.period) out.opening.date = isoAdd(out.period.from, -1);
+      const last = out.txs[out.txs.length - 1];
+      out.closing = { date: (out.period && out.period.to) || last.date, solde: out.summary ? out.summary.closing : last.balance };
+      // contrôles : chaîne des soldes ligne à ligne + résumé
+      let bad = 0, run = out.opening.solde;
+      for (const t of out.txs) { run = r2(run + t.amount); if (Math.abs(run - t.balance) > 0.005) { bad++; run = t.balance; } }
+      const sum = out.txs.reduce((a, t) => a + t.amount, 0);
+      out.check = { ok: bad === 0 && Math.abs(r2(out.opening.solde + sum) - out.closing.solde) < 0.005, computed: r2(out.opening.solde + sum), printed: out.closing.solde, badRows: bad };
+    }
+    out.sub = "revolut:courant"; out.subLabel = "Revolut · compte courant"; out.asset = "revolut";
+    return out;
+  }
+
+  // ---------- Avis d'opéré BoursoBank ----------
+  function parseBourso(pages) {
+    const items = pages[0].filter((i) => i.str.trim() && !/[\u0000-\u0008\u000e-\u001f]/.test(i.str));
+    const lines = groupLines(items).map((ln) => ({ ln, txt: lineText(ln) }));
+    const all = lines.map((l) => l.txt).join("\n");
+    const find = (re) => { const m = all.match(re); return m ? m[1].trim() : ""; };
+    const out = { kind: "bourse", broker: "BoursoBank", warnings: [] };
+    out.account = /Compte PEA/i.test(all) ? "PEA" : /PEA-PME/i.test(all) ? "PEA-PME" : "CTO";
+    out.side = /VENTE/i.test(find(/((?:ACHAT|VENTE)[^\n]*)/i)) ? "vente" : "achat";
+    out.isin = find(/Code ISIN\s*:\s*([A-Z]{2}[A-Z0-9]{10})/);
+    out.ref = find(/R[ée]f[ée]rence\s*:\s*(\d{6,})/);
+    out.price = frNum(find(/Cours ex[ée]cut[ée]\s*:\s*([\d\s.,]+)\s*EUR/));
+    out.place = find(/Lieu d'ex[ée]cution\s*:\s*([^\n]+)/);
+    // ligne d'exécution : date, quantité, libellé de la valeur
+    const exec = lines.find((l) => /^\d{2}\/\d{2}\/\d{4}\s+[\d\s.,]+\s+\S/.test(l.txt) && /R[ée]f[ée]rence/.test(l.txt));
+    if (exec) {
+      const m = exec.txt.match(/^(\d{2}\/\d{2}\/\d{4})\s+([\d\s.,]+?)\s+(.+?)\s+R[ée]f[ée]rence/);
+      if (m) { out.date = dmy(m[1]); out.qty = frNum(m[2]); out.name = m[3].trim(); }
+    }
+    out.time = find(/(\d{2}:\d{2}:\d{2})/);
+    // montants : brut, commission, frais (TTF), net — rangés par colonne
+    const hdr = lines.find((l) => /Montant brut/.test(l.txt));
+    if (hdr) {
+      const cols = {};
+      for (const w of hdr.ln) { const t = w.str.trim(); const c = w.x + w.w / 2; if (/^Montant brut/.test(t)) cols.brut = c; else if (/^Commission/.test(t)) cols.commission = c; else if (/^Frais/.test(t)) cols.frais = c; else if (/^Montant net/.test(t)) cols.net = w.x + w.w * 0.6; }
+      const idx = lines.indexOf(hdr);
+      const vals = lines[idx + 1] ? lines[idx + 1].ln.filter((w) => /EUR/.test(w.str)) : [];
+      for (const w of vals) {
+        const c = w.x + w.w / 2; let best = null, d = 1e9;
+        for (const [k, x] of Object.entries(cols)) if (Math.abs(x - c) < d) { d = Math.abs(x - c); best = k; }
+        if (best) out[best] = frNum(w.str.replace("EUR", ""));
+      }
+    }
+    out.brut = out.brut || r2((out.qty || 0) * (out.price || 0));
+    out.commission = out.commission || 0; out.frais = out.frais || 0;
+    out.net = out.net || (out.side === "achat" ? r2(out.brut + out.commission + out.frais) : r2(out.brut - out.commission - out.frais));
+    if (!out.isin || !out.qty || !out.date) out.error = "Avis d'opéré illisible (ISIN, quantité ou date introuvable).";
+    return out;
+  }
+
+  // ---------- Portefeuille ----------
+  const KNOWN_TICKERS = { FR0011871128: "PSP5.PA", FR0011550193: "ETZ.PA", FR0000120578: "SAN.PA", FR0000120321: "OR.PA", FR0011869353: "PE500.PA", LU1681043599: "CW8.PA", IE00B4L5Y983: "IWDA.AS", FR0013412020: "PAEEM.PA" };
+  function portfolio(data) {
+    if (!data.portfolio) data.portfolio = { orders: [], start: [], lines: {} };
+    return data.portfolio;
+  }
+  function importOrder(data, p, fileName) {
+    const P = portfolio(data);
+    if (P.orders.some((o) => o.ref && o.ref === p.ref)) return { file: fileName, kind: "bourse", dup: 1, added: 0, order: p };
+    const o = { id: uid("o_"), ref: p.ref, date: p.date, time: p.time, account: p.account, broker: p.broker, side: p.side, isin: p.isin, name: p.name, qty: p.qty, price: p.price, brut: p.brut, commission: p.commission, frais: p.frais, net: p.net, file: fileName };
+    P.orders.push(o);
+    P.orders.sort((a, b) => ((a.date + (a.time || "")) < (b.date + (b.time || "")) ? -1 : 1));
+    if (!P.lines[p.isin]) P.lines[p.isin] = { name: p.name, ticker: KNOWN_TICKERS[p.isin] || "", kind: /ETF|UCITS|TRACKER/i.test(p.name) ? "ETF" : "Action", acc: !/DIST|\bDIS\b/i.test(p.name), price: null };
+    touch(data);
+    return { file: fileName, kind: "bourse", dup: 0, added: 1, order: o };
+  }
+  // Positions, prix de revient (frais inclus), plus-values réalisées et latentes
+  function computePortfolio(data) {
+    const P = portfolio(data);
+    const pos = {};
+    const key = (isin, acc) => acc + "|" + isin;
+    const get = (isin, acc, name) => (pos[key(isin, acc)] = pos[key(isin, acc)] || { isin, account: acc, name: name || (P.lines[isin] || {}).name || isin, qty: 0, cost: 0, realized: 0, orders: [], missing: 0 });
+    for (const s of P.start) { const p = get(s.isin, s.account, s.name); p.qty += s.qty; p.cost += s.qty * s.pru; p.start = s; }
+    for (const o of P.orders) {
+      const p = get(o.isin, o.account, o.name);
+      if (o.side === "achat") { p.qty += o.qty; p.cost += o.net; o.realized = null; }
+      else {
+        const held = p.qty;
+        if (held + 1e-9 < o.qty) { p.missing = Math.max(p.missing, o.qty - held); }
+        const pru = held > 0 ? p.cost / held : 0;
+        const sold = Math.min(o.qty, Math.max(held, 0));
+        o.realized = held > 0 ? r2(o.net - pru * o.qty) : null;
+        if (o.realized != null) p.realized += o.realized;
+        p.cost -= pru * sold; p.qty -= o.qty;
+      }
+      p.orders.push(o);
+    }
+    const list = Object.values(pos).map((p) => {
+      const line = P.lines[p.isin] || {};
+      const price = line.price ? line.price.value : null;
+      const qty = Math.round(p.qty * 1e6) / 1e6;
+      const pru = qty > 0 ? p.cost / qty : null;
+      const value = price != null && qty > 0 ? r2(qty * price) : null;
+      return { ...p, qty, pru, cost: r2(qty > 0 ? p.cost : 0), realized: r2(p.realized), price, priceDate: line.price ? line.price.date : null, value, latent: value != null ? r2(value - p.cost) : null, line };
+    });
+    const open = list.filter((p) => p.qty > 1e-9);
+    const valued = open.filter((p) => p.value != null);
+    const totals = {
+      value: r2(valued.reduce((s, p) => s + p.value, 0)), cost: r2(open.reduce((s, p) => s + p.cost, 0)),
+      latent: r2(valued.reduce((s, p) => s + p.latent, 0)), realized: r2(list.reduce((s, p) => s + p.realized, 0)),
+      unpriced: open.length - valued.length, missing: list.filter((p) => p.missing > 1e-9 || p.qty < -1e-9),
+    };
+    return { list, open, totals };
+  }
+  function setStartPosition(data, isin, account, name, qty, pru) {
+    const P = portfolio(data);
+    P.start = P.start.filter((s) => !(s.isin === isin && s.account === account));
+    if (qty > 0) P.start.push({ isin, account, name, qty, pru, date: isoAdd(data.startDate, -1) });
+    if (!P.lines[isin]) P.lines[isin] = { name, ticker: KNOWN_TICKERS[isin] || "", kind: /ETF|UCITS/i.test(name) ? "ETF" : "Action", acc: false, price: null };
+    touch(data);
+  }
+
+  function parsePdfPages(pages) {
+    const full = pages.map((p) => p.map((i) => i.str).join(" ")).join(" ");
+    const kind = detectPdfKind(full);
+    if (kind === "sg") return parseSG(pages);
+    if (kind === "revolut") return parseRevolut(pages);
+    if (kind === "bourse") return parseBourso(pages);
+    return { kind: null, error: "Ce PDF n'est pas un relevé Société Générale ou Revolut reconnu." };
+  }
+
+  // ---------- Revolut CSV ----------
+  function parseCsvText(text) {
+    const rows = []; let row = [], f = "", q = false;
+    text = text.replace(/^﻿/, "");
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true;
+      else if (c === "," || c === ";") { row.push(f); f = ""; }
+      else if (c === "\n") { row.push(f); rows.push(row); row = []; f = ""; }
+      else if (c !== "\r") f += c;
+    }
+    if (f !== "" || row.length) { row.push(f); rows.push(row); }
+    return rows.filter((r) => r.length > 1);
+  }
+  function parseRevolutCsv(text) {
+    const rows = parseCsvText(text);
+    if (!rows.length) return { kind: null, error: "Fichier CSV vide." };
+    const h = rows[0].map((x) => norm(x));
+    const col = (...names) => h.findIndex((x) => names.includes(x));
+    const iType = col("type"), iProd = col("produit", "product"), iStart = col("date de debut", "started date"),
+      iEnd = col("date de fin", "completed date"), iDesc = col("description"), iAmt = col("montant", "amount"),
+      iFee = col("frais", "fee"), iCur = col("devise", "currency"), iState = col("etat", "state"), iBal = col("solde", "balance");
+    if (iDesc < 0 || iAmt < 0 || iEnd < 0) return { kind: null, error: "Ce CSV n'a pas les colonnes d'un export Revolut (Description, Montant, Date de fin…)." };
+    const out = { kind: "revolut", csv: true, txs: [], markers: [], warnings: [], sub: "revolut:courant", subLabel: "Revolut · compte courant", asset: "revolut" };
+    const list = [];
+    let skippedPocket = 0, skippedState = 0, skippedCur = 0;
+    for (const r of rows.slice(1)) {
+      const state = norm(r[iState] || "");
+      if (state && !/termine|completed/.test(state)) { skippedState++; continue; }
+      const prod = norm(r[iProd] || "");
+      if (prod && !/valeur actuelle|current/.test(prod)) { skippedPocket++; continue; }
+      if (iCur >= 0 && r[iCur] && r[iCur].trim() !== "EUR") { skippedCur++; continue; }
+      const end = (r[iEnd] || r[iStart] || "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}/.test(end)) continue;
+      const amount = r2(parseFloat(r[iAmt]) - (iFee >= 0 ? parseFloat(r[iFee] || "0") : 0));
+      const bal = iBal >= 0 && r[iBal] !== "" ? parseFloat(r[iBal]) : null;
+      list.push({ ts: end, date: end.slice(0, 10), vdate: (r[iStart] || end).slice(0, 10), amount, balance: bal, party: (r[iDesc] || "").trim(), motif: "", ref: "", raw: `${r[iType] || ""} · ${(r[iDesc] || "").trim()}`, rtype: r[iType] || "", dir: amount < 0 ? "out" : "in" });
+    }
+    list.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
+    out.txs = list;
+    if (list.length) {
+      out.period = { from: list[0].date, to: list[list.length - 1].date };
+      const f = list[0];
+      out.opening = { date: isoAdd(f.date, -1), solde: f.balance != null ? r2(f.balance - f.amount) : 0 };
+      const last = list[list.length - 1];
+      out.closing = { date: last.date, solde: last.balance };
+      let bad = 0, run = out.opening.solde;
+      for (const t of list) { run = r2(run + t.amount); if (t.balance != null && Math.abs(run - t.balance) > 0.005) { bad++; run = t.balance; } }
+      out.check = { ok: bad === 0, computed: run, printed: last.balance, badRows: bad };
+    }
+    if (skippedPocket) out.warnings.push(`${skippedPocket} mouvements internes à la Pocket épargne ignorés (déjà vus côté compte courant).`);
+    if (skippedState) out.warnings.push(`${skippedState} opérations annulées ou en attente ignorées.`);
+    if (skippedCur) out.warnings.push(`${skippedCur} opérations dans une autre devise ignorées.`);
+    return out;
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Classement : règles de base + règles apprises
+   * ------------------------------------------------------------------ */
+  const GENERIC_PARTIES = /paypal|lydia|wero|sumup|stripe/;
+  function partyKey(t) {
+    const p = norm(t.party || t.raw).replace(/^(paiement envoye par|payment from|virement a|to|de|pour)\s+/, "");
+    return p.split(" ").slice(0, 4).join(" ");
+  }
+  function ruleKey(t) {
+    const p = partyKey(t);
+    const motif = t.asset === "sg" ? norm(t.motif).split(" ").filter((w) => w.length > 2).slice(0, 2).join(" ") : "";
+    const base = `${t.asset}|${t.dir}|${p}` + (motif && !/paypal|sepa|prlvt/.test(motif) ? "|" + motif : "");
+    if (GENERIC_PARTIES.test(p) || !p) return `${base}|${Math.abs(t.amount).toFixed(2)}`; // récurrent : même intermédiaire, même montant
+    return base;
+  }
+
+  function niceLabel(t) {
+    const party = (t.party || "").trim();
+    if (t.asset === "sg") {
+      const raw = t.raw || "";
+      const motif = (t.motif || "").replace(/\b\d{6,}\b|\/PAYPAL/gi, "").trim();
+      let who = titleCase(party.replace(/\s*\(.*\)$/, ""));
+      if (/paypal/i.test(who)) who = "PayPal";
+      if (/TRANSFERT ?DU ?SOLDE/i.test(raw.replace(/\s/g, " ")) || /TRANSFERTDUSOLDE/i.test(raw.replace(/\s/g, ""))) return t.amount < 0 ? "Transfert du solde vers la nouvelle agence" : "Transfert du solde depuis l'ancienne agence";
+      if (/INTERETS ?DEBITEURS/i.test(raw.replace(/\s/g, ""))) return "Intérêts débiteurs";
+      if (/PRELEVEMENT/i.test(raw)) return "Prélèvement " + (who || "SEPA") + (motif && !/^SFR/i.test(motif) && !/^\d/.test(motif) && !/paypal/i.test(who) ? " · " + motif : "");
+      const verb = t.amount < 0 ? "Virement à " : "Virement de ";
+      if (motif && squash(motif).includes(squash(party).slice(0, 8))) return (who ? verb + who : "Virement");
+      return (who ? verb + who : (t.amount < 0 ? "Virement émis" : "Virement reçu")) + (motif && !/NOT ?PROVIDED/i.test(motif) ? " · " + motif : "");
+    }
+    return party.replace(/^\d{4,}\s+/, "") || "Opération";
+  }
+
+  function baseRule(t) {
+    const a = t.amount, has = (re) => re.test(t._h), word = (re) => re.test(t._w); // word : mots entiers (évite les faux positifs dans les références)
+    // flux internes
+    if (has(/transfertdusolde/)) return { type: "interne", cat: "Virement interne" };
+    if (t._self) return { type: "interne", cat: "Virement interne" }; // virement entre tes propres comptes (ton nom des deux côtés)
+    if (has(/^changes?|changeen(eur|cny|usd)/)) return { type: "interne", cat: "Virement interne" };
+    if (word(/ pea /) && (has(/epargne/) || t._self)) return { type: "epargne", cat: "Épargne & placements", cp: "pea" };
+    if (word(/ livret a /)) return { type: "epargne", cat: "Épargne & placements", cp: "livret-a" };
+    if (word(/ ldd |livret developpement/)) return { type: "epargne", cat: "Épargne & placements", cp: "ldd" };
+    if (has(/\bpel\b|plandepargnelogement/)) return { type: "epargne", cat: "Épargne & placements", cp: "pel" };
+    if (has(/comptedinvestissement|investmentaccount/)) return { type: "epargne", cat: "Épargne & placements", cp: "revolut-titres" };
+    if (has(/pocket/)) return { type: "epargne", cat: "Épargne & placements", cp: "revolut-pocket" };
+    if (has(/crypto|bitcoin/)) return { type: "epargne", cat: "Épargne & placements", cp: "crypto" };
+    // revenus & frais pro
+    if (a > 0 && has(/motifndf|notedefrais|motifnotesdefrais/)) return { type: "rembfrais", cat: "Frais pro", label: "Remboursement de notes de frais" };
+    if (a > 0 && has(/motifstc|soldedetoutcompte/)) return { type: "revenu", cat: "Salaire", label: "Solde de tout compte" };
+    if (a > 0 && has(/motifpaie|motifsalaire|motifremuneration/)) return { type: "revenu", cat: "Salaire", label: "Salaire" };
+    if (has(/francetravail|poleemploi/)) return { type: "revenu", cat: "Allocations", label: "Allocations France Travail" };
+    if (word(/ caf | cpam /) && a > 0) return { type: "rembourse", cat: "Santé" };
+    if (has(/allianzprestations|virsante|mutuelle/)) return { type: "rembourse", cat: "Santé", label: "Remboursement mutuelle" };
+    if (has(/leboncoin|vinted/) && a > 0) return { type: "revenu", cat: "Ventes" };
+    // logement & ménage
+    if (has(/loyer/)) return { type: "depense", cat: "Loyer", label: "Loyer" };
+    if (has(/comptecommun/)) return { type: "depense", cat: "Compte commun" };
+    if (has(/edfetassurance/)) return { type: "depense", cat: "Énergie & assurance habitation", label: "EDF et assurance" };
+    if (word(/ (edf|engie|totalenergies|ekwateur|maif|macif|matmut|luko|leocare) |assurance habitation/)) return { type: "depense", cat: "Énergie & assurance habitation" };
+    if (a > 0 && t.asset === "sg" && has(/virinstre|virrecu|wero/)) { // virement reçu d'une personne
+      if (has(/motif\w*(electricite|edf|energie)/)) return { type: "rembourse", cat: "Énergie & assurance habitation" };
+      if (has(/motifsport/)) return { type: "rembourse", cat: "Sport" };
+    }
+    if (has(/interetsdebiteurs|fraisbancaires|cotisation|commission|arrete/)) return { type: "depense", cat: "Frais bancaires" };
+    if (word(/ (sfr|lycamobile|orange|bouygues|sosh|free mobile|red by sfr) /)) return { type: "depense", cat: "Téléphone & internet" };
+    // marchands
+    const M = [
+      ["Repas au travail", /newrest|sodexo|elior|compassgroup|eurest|api restauration/],
+      ["Transports", /sncf|trainline|ratp|idfm|iledefrancemobilites|navigo|vinciautoroutes|autoroute|peripherique|escota|cofiroute|aprr|uber(?!eats)|bolt|freenow|getaround|sixt|totalenergies|shell|esso|parking|indigo|blablacar|lime|velib|g7|heetch|totalaccess|stationservice/],
+      ["Voyages", /trip\.?com|tripcom|edreams|booking|airbnb|hotel|ryanair|easyjet|airfrance|transavia|ctrip/],
+      ["Courses", /carrefour|monoprix|leclerc|intermarche|auchan|lidl|franprix|picard|casino|biocoop|naturalia|primeur|boulangerie|grandfrais|aldi|cora|systemeu|superu|hyperu/],
+      ["Restaurants & bars", /restaurant|brasserie|bistro|cafe|mcdonald|burgerking|otacos|\bpaul\b|pretamanger|\bpret\b|briochedoree|deliveroo|ubereats|sushi|pizza|kebab|tacos|starbucks|kfc|subway|bagelstein|cojean|exki|leon|hippopotamus|buffalogrill|courtepaille/],
+      ["Streaming & divertissement", /netflix|spotify|disneyplus|disney\+|primevideo|amazonprime|deezer|canal|mycanal|youtubepremium|applemusic|appletv|crunchyroll|paramount|molotov|twitch/],
+      ["Logiciels & services en ligne", /claude|anthropic|openai|chatgpt|mistralai|supabase|ovh|icloud|apple\.com|google|aws|amazonwebservices|notion|github|microsoft|dropbox|adobe/],
+      ["Sport", /gymlib|basicfit|fitnesspark|onair|neoness|keepcool|decathlon|athletisme|lefive|urbansoccer|anybuddy|wellpass|climbing|escalade|piscine/],
+      ["Sorties & activités", /eurodisney|disneyland|instantgaming|steam|cinema|ugc|pathe|mk2|fnac|groupon|parisbasketball|ticketmaster|fnacspectacles|seetickets|concert|musee|bowling|escapegame/],
+      ["Santé", /pharmacie|doctolib|drp|docteur|dr |medecin|dentiste|kine|opticien|laboratoire/],
+      ["Soins & services", /coiffure|pressing|retouche|barbier|2theloo|laposte|cordonnerie/],
+      ["Vêtements & accessoires", /uniqlo|zara|asos|mango|\bhm\b|handm|pullandbear|gymshark|celio|jules|bershka|kiabi|nike|adidas|zalando|levis|sezane|galerieslafayette|printemps|courir|footlocker/],
+      ["Équipement maison", /castorama|leroymerlin|ikea|conforama|maisonsdumonde|but|darty|boulanger|bricorama|monoprixmaison|habitat|lapeyre/],
+      ["Shopping divers", /amazon|relay|philips|shein|fnac|cdiscount|aliexpress|action|normal|temu|ebay/],
+      ["Cadeaux & dons", /cadeau|don /],
+    ];
+    for (const [cat, re] of M) if (re.test(t._h) || re.test(t._w)) return { type: "depense", cat };
+    if (has(/retraitdespeces|cashwithdrawal/) || word(/ dab /)) return { type: "depense", cat: "Divers", label: "Retrait d'espèces" };
+    if (a > 0 && t.rtype && /rembours/i.test(t.rtype)) return { type: "rembourse", cat: "À classer" };
+    if (a > 0) return { type: "rembourse", cat: "À classer" };
+    return { type: "depense", cat: "À classer" };
+  }
+
+  // Ton nom (lu sur tes relevés, jamais écrit dans le code) : un virement à ton nom est un virement entre tes comptes
+  const NOT_NAME = new Set(["paiement", "envoye", "par", "revolut", "virement", "societe", "generale", "transfert", "solde", "compte", "change", "pocket", "payment", "from", "vers", "depuis", "des", "les", "pour", "eur", "inst", "instantane", "emis", "recu", "agence"]);
+  function holderTokens(data) { return ((data.settings || {}).holder || []).filter((w) => w.length >= 3); }
+  function isSelf(data, t) {
+    const toks = holderTokens(data); if (toks.length < 2) return false;
+    const words = new Set(norm(t.party + " " + (t.asset === "sg" ? "" : t.raw)).split(" "));
+    return toks.filter((w) => words.has(w)).length >= 2;
+  }
+  function setHolder(data, name) {
+    if (!name) return;
+    const toks = norm(name).split(" ").filter((w) => w.length >= 3 && !NOT_NAME.has(w));
+    if (toks.length >= 2) { data.settings = data.settings || {}; data.settings.holder = toks; }
+  }
+  function inferHolder(data) {
+    const freq = {};
+    for (const t of data.tx) if (t.type === "interne") for (const w of new Set(norm(t.party).split(" "))) if (w.length >= 3 && !NOT_NAME.has(w)) freq[w] = (freq[w] || 0) + 1;
+    const top = Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([w]) => w);
+    if (top.length === 2) { data.settings = data.settings || {}; data.settings.holder = top; }
+  }
+
+  function classifyTx(data, t) {
+    t._h = squash(t.party + " " + t.motif + " " + t.raw + " " + (t.rtype || "")).replace(/ /g, "");
+    t._self = isSelf(data, t);
+    t._w = " " + norm(t.party + " " + t.motif + " " + t.raw) + " ";
+    t.key = ruleKey(t);
+    const base = baseRule(t);
+    delete t._h; delete t._self; delete t._w;
+    const rule = data.rules[t.key];
+    const learned = rule && rule.cat && !rule.ask ? rule : null;
+    const src = learned || base;
+    t.type = (rule && rule.type) || src.type; t.cat = src.cat; t.cp = src.cp || (rule && rule.cp) || null;
+    t.label = (rule && rule.label) || base.label || niceLabel(t);
+    t.suggestedLabel = base.label || niceLabel(t);
+    t.how = learned ? "appris" : (base.cat === UNCLASSED ? "à classer" : "règle");
+    if (rule && rule.ask) { t.cat = UNCLASSED; t.how = "à demander"; }
+    if (!knownCat(data, t.cat)) t.cat = UNCLASSED;
+    // un remboursement de carte (retour marchand) prend la catégorie du marchand
+    if (t.amount > 0 && t.rtype && /rembours/i.test(t.rtype) && t.how === "règle" && base.type === "depense") { t.type = "rembourse"; }
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Import : anti-doublons, solde de départ, contrôles
+   * ------------------------------------------------------------------ */
+  function sameTx(a, b) {
+    if (a.sub !== b.sub) return false;
+    if (Math.abs(a.amount - b.amount) > 0.004) return false;
+    if (a.balance != null && b.balance != null) return Math.abs(a.balance - b.balance) < 0.005 && Math.abs(daysBetween(a.date, b.date)) <= 2;
+    if (a.ref && b.ref) return a.ref === b.ref && a.date === b.date; // un virement permanent garde la même référence chaque mois
+    return a.date === b.date && squash(a.raw).slice(0, 40) === squash(b.raw).slice(0, 40);
+  }
+
+  function importParsed(data, parsed, fileName) {
+    const start = data.startDate;
+    const report = { file: fileName, kind: parsed.kind, csv: !!parsed.csv, sub: parsed.sub, subLabel: parsed.subLabel, period: parsed.period, total: parsed.txs.length, added: 0, dup: 0, before: 0, check: parsed.check || null, warnings: parsed.warnings || [], id: uid("imp_") };
+    if (!data.subs[parsed.sub]) data.subs[parsed.sub] = { asset: parsed.asset, label: parsed.subLabel, anchor: null };
+    if (parsed.holder && !holderTokens(data).length) {
+      setHolder(data, parsed.holder);
+      for (const t of data.tx) if (!t.byUser && !t.ok && t.key) classifyTx(data, t);
+    }
+    const sub = data.subs[parsed.sub];
+
+    // solde de départ (veille du début du suivi) ou, à défaut, solde d'ouverture du relevé
+    if (parsed.opening) {
+      const dayBefore = isoAdd(start, -1);
+      let cand = null;
+      if (parsed.opening.date < start && (!parsed.closing || parsed.closing.date >= dayBefore)) {
+        const before = parsed.txs.filter((t) => t.date < start).reduce((s, t) => s + t.amount, 0);
+        cand = { date: dayBefore, solde: r2(parsed.opening.solde + before), from: fileName };
+      } else if (parsed.opening.date >= dayBefore) {
+        cand = { date: parsed.opening.date, solde: parsed.opening.solde, from: fileName };
+      }
+      if (cand && (!sub.anchor || cand.date < sub.anchor.date)) sub.anchor = cand;
+    }
+    // soldes imprimés (points de contrôle)
+    const cps = [];
+    if (parsed.closing && parsed.closing.solde != null) cps.push(parsed.closing);
+    for (const mk of parsed.markers || []) cps.push(mk);
+    for (const c of cps) {
+      if (c.date < start) continue;
+      if (!data.checkpoints.some((x) => x.sub === parsed.sub && x.date === c.date && Math.abs(x.solde - c.solde) < 0.005))
+        data.checkpoints.push({ sub: parsed.sub, date: c.date, solde: c.solde, from: fileName });
+    }
+
+    const existing = data.tx.filter((t) => t.sub === parsed.sub);
+    for (const p of parsed.txs) {
+      if (p.date < start) { report.before++; continue; }
+      const t = { id: uid("t_"), sub: parsed.sub, asset: parsed.asset, date: p.date, vdate: p.vdate || p.date, amount: r2(p.amount), balance: p.balance != null ? p.balance : null, party: p.party || "", motif: p.motif || "", ref: p.ref || "", raw: p.raw || "", rtype: p.rtype || "", dir: p.amount < 0 ? "out" : "in", src: report.id, group: null, note: "", byUser: false, ok: false };
+      if (existing.some((e) => sameTx(e, t))) { report.dup++; continue; }
+      classifyTx(data, t);
+      data.tx.push(t); existing.push(t); report.added++;
+    }
+    data.tx.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    data.imports.push({ id: report.id, file: fileName, at: new Date().toISOString(), sub: parsed.sub, subLabel: parsed.subLabel, period: parsed.period || null, total: report.total, added: report.added, dup: report.dup, before: report.before, check: report.check });
+    touch(data);
+    return report;
+  }
+
+  function touch(data) { data.updatedAt = new Date().toISOString(); }
+
+  /* ------------------------------------------------------------------ *
+   *  Apprentissage
+   * ------------------------------------------------------------------ */
+  // Modifie une opération. Le choix est retenu pour les prochaines opérations du même marchand,
+  // et appliqué aux opérations semblables pas encore vérifiées. L'historique vérifié ne bouge jamais.
+  function setTx(data, id, patch, opts) {
+    const t = data.tx.find((x) => x.id === id);
+    if (!t) return { applied: 0 };
+    Object.assign(t, patch);
+    const isMeta = Object.keys(patch).every((k) => k === "note");
+    if (!isMeta) { t.byUser = true; t.how = "toi"; t.ok = true; }
+    let applied = 0;
+    const rule0 = data.rules[t.key];
+    const learn = (!opts || opts.learn !== false) && !(rule0 && rule0.ask) && !isMeta;
+    if (learn) {
+      const rule = rule0 || {};
+      if ("cat" in patch) rule.cat = t.cat;
+      if ("type" in patch) rule.type = t.type;
+      if ("cp" in patch) rule.cp = t.cp;
+      if ("label" in patch) rule.label = t.label;
+      rule.cat = rule.cat || t.cat; rule.type = rule.type || t.type;
+      rule.example = t.label; rule.at = new Date().toISOString();
+      data.rules[t.key] = rule;
+      for (const o of data.tx) {
+        if (o === t || o.byUser || o.ok || o.key !== t.key) continue;
+        let changed = false;
+        if ("cat" in patch && o.cat !== t.cat) { o.cat = t.cat; changed = true; }
+        if ("type" in patch && o.type !== t.type) { o.type = t.type; changed = true; }
+        if ("cp" in patch && o.cp !== t.cp) { o.cp = t.cp; changed = true; }
+        if ("label" in patch && o.label !== t.label) { o.label = t.label; changed = true; }
+        if (changed) { o.how = "appris"; applied++; }
+      }
+    }
+    touch(data);
+    return { applied, key: t.key, learned: learn };
+  }
+  // « Toujours me demander » pour un marchand : plus de classement automatique, ni rétroactif ni futur
+  function setAsk(data, key, on, example) {
+    if (on) data.rules[key] = { ask: true, example: example || (data.rules[key] || {}).example || key, at: new Date().toISOString() };
+    else if (data.rules[key]) delete data.rules[key].ask;
+    if (data.rules[key] && !data.rules[key].ask && !data.rules[key].cat) delete data.rules[key];
+    touch(data);
+  }
+  function validate(data, ids, value) {
+    const set = new Set(ids); let n = 0;
+    for (const t of data.tx) if (set.has(t.id) && !!t.ok !== (value !== false)) { t.ok = value !== false; n++; }
+    touch(data);
+    return n;
+  }
+  // Date jusqu'à laquelle tout est vérifié
+  function verifiedUntil(data) {
+    let first = null;
+    for (const t of data.tx) if (!t.ok && (!first || t.date < first)) first = t.date;
+    if (!data.tx.length) return null;
+    if (!first) return data.tx.reduce((m, t) => (t.date > m ? t.date : m), data.tx[0].date);
+    return first <= data.startDate ? null : isoAdd(first, -1);
+  }
+  function forgetRule(data, key) {
+    delete data.rules[key];
+    for (const t of data.tx) if (t.key === key && !t.byUser && !t.ok) classifyTx(data, t);
+    touch(data);
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Rapprochements (remboursements liés, frais pro)
+   * ------------------------------------------------------------------ */
+  function link(data, ids, note) {
+    const txs = ids.map((id) => data.tx.find((t) => t.id === id)).filter(Boolean);
+    const gids = [...new Set(txs.map((t) => t.group).filter(Boolean))];
+    const gid = gids[0] || uid("g_");
+    for (const g of gids.slice(1)) { for (const t of data.tx) if (t.group === g) t.group = gid; delete data.groups[g]; }
+    data.groups[gid] = data.groups[gid] || { note: note || "", at: new Date().toISOString() };
+    const isFrais = txs.some((t) => t.type === "frais" || t.type === "rembfrais");
+    const outs = txs.filter((t) => t.amount < 0);
+    for (const t of txs) {
+      t.group = gid;
+      if (t.amount > 0) {
+        if (isFrais) t.type = "rembfrais";
+        else { t.type = "rembourse"; if (outs[0] && (t.cat === "À classer" || !t.byUser)) t.cat = outs[0].cat; }
+      }
+    }
+    touch(data);
+    return gid;
+  }
+  function unlink(data, id) {
+    const t = data.tx.find((x) => x.id === id);
+    if (!t || !t.group) return;
+    const g = t.group; t.group = null;
+    const rest = data.tx.filter((x) => x.group === g);
+    if (rest.length < 2) { for (const x of rest) x.group = null; delete data.groups[g]; }
+    touch(data);
+  }
+
+  function groupInfo(data) {
+    const map = {};
+    for (const t of data.tx) if (t.group) (map[t.group] = map[t.group] || []).push(t);
+    const out = {};
+    for (const [gid, members] of Object.entries(map)) {
+      const outs = members.filter((t) => t.amount < 0), ins = members.filter((t) => t.amount > 0);
+      const spent = r2(-outs.reduce((s, t) => s + t.amount, 0)), back = r2(ins.reduce((s, t) => s + t.amount, 0));
+      const frais = members.some((t) => t.type === "frais" || t.type === "rembfrais");
+      const firstOut = outs.slice().sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+      out[gid] = {
+        id: gid, members, frais, spent, back, net: r2(spent - back),
+        settled: frais ? back >= spent - 0.01 : null,
+        month: (firstOut ? firstOut.vdate || firstOut.date : members[0].date).slice(0, 7),
+        cat: firstOut ? firstOut.cat : members[0].cat, note: (data.groups[gid] || {}).note || "",
+      };
+    }
+    return out;
+  }
+
+  // Opérations qu'on peut rattacher à t : sens opposé, pas déjà rapprochées, ni revenus, ni virements internes, ni épargne
+  function linkCandidates(data, t, days) {
+    const out = [];
+    const lim = days || 60;
+    for (const o of data.tx) {
+      if (o.id === t.id || o.group || Math.sign(o.amount) === Math.sign(t.amount)) continue;
+      if (o.type === "interne" || o.type === "epargne" || o.type === "revenu") continue;
+      if (o.hors) continue;
+      if (t.amount < 0 && !(o.type === "rembourse" || (o.type === "rembfrais" && t.type === "frais"))) continue;
+      if (t.amount > 0 && !(o.type === "depense" || o.type === "frais")) continue;
+      if (t.type === "frais" && o.type === "rembourse") continue;
+      const dd = Math.abs(daysBetween(o.date, t.date)); if (dd > lim) continue;
+      const a = Math.abs(t.amount), b = Math.abs(o.amount);
+      const near = (x, y) => Math.abs(x - y) <= 0.02;
+      let hint = "", score = -dd / 10;
+      if (near(a, b)) { hint = "même montant"; score += 5; } else if (near(a, b / 2) || near(b, a / 2)) { hint = "la moitié"; score += 5; } else if (near(a, b / 3) || near(b, a / 3)) { hint = "un tiers"; score += 3; }
+      if ((t.type === "rembfrais" && o.type === "frais") || (t.type === "frais" && o.type === "rembfrais")) score += 3;
+      out.push({ t: o, hint, score });
+    }
+    return out.sort((x, y) => y.score - x.score);
+  }
+
+  function suggestLinks(data) {
+    const res = [];
+    const usedIn = new Set();
+    const ins = data.tx.filter((t) => t.amount > 0 && !t.group && !t.hors && (t.type === "rembourse" || t.type === "rembfrais"));
+    for (const i of ins) {
+      if (data.dismissed[i.id]) continue;
+      let best = null;
+      for (const o of data.tx) {
+        if (o.amount >= 0 || o.group || !(o.type === "depense" || o.type === "frais")) continue;
+        const dd = Math.abs(daysBetween(o.date, i.date));
+        if (dd > 45) continue;
+        const spent = -o.amount;
+        let ratio = null, score = 0;
+        if (Math.abs(i.amount - spent) <= 0.02) { ratio = "la totalité"; score = 3; }
+        else if (Math.abs(i.amount - spent / 2) <= 0.02) { ratio = "la moitié"; score = 3; }
+        else if (Math.abs(i.amount - spent / 3) <= 0.02) { ratio = "un tiers"; score = 2; }
+        else if (Math.abs(i.amount - spent / 4) <= 0.02) { ratio = "un quart"; score = 2; }
+        else continue;
+        if (i.type === "rembfrais" && o.type === "frais") score += 2;
+        if (o.cat !== "À classer") score += 0.5;
+        score -= dd / 30;
+        if (!best || score > best.score) best = { inId: i.id, outId: o.id, ratio, score };
+      }
+      if (best && best.score > 1.5 && !usedIn.has(best.outId + best.ratio)) { usedIn.add(best.outId + best.ratio); res.push(best); }
+    }
+    return res.sort((a, b) => b.score - a.score);
+  }
+
+  /* ------------------------------------------------------------------ *
+   *  Calculs : mois, catégories, trésorerie et patrimoine jour par jour
+   * ------------------------------------------------------------------ */
+  // Contribution de chaque opération au suivi réel
+  function contributions(data) {
+    const G = groupInfo(data);
+    const rows = [];
+    for (const t of data.tx) {
+      let rev = 0, dep = 0, epa = 0, month = (t.vdate || t.date).slice(0, 7), cat = t.cat, status = "";
+      const g = t.group ? G[t.group] : null;
+      switch (t.type) {
+        case "revenu": rev = t.amount; break;
+        case "depense": dep = -t.amount; break;
+        case "rembourse":
+          dep = -t.amount;
+          if (g) { month = g.month; cat = g.cat; status = "lié"; }
+          break;
+        case "frais":
+          if (g && g.settled) { status = "régularisé"; }
+          else { dep = -t.amount; status = g ? "partiellement remboursé" : "en attente de remboursement"; }
+          break;
+        case "rembfrais":
+          if (t.hors) status = "frais d'avant le suivi";
+          else if (g && g.settled) status = "régularisé";
+          else if (g) { dep = -t.amount; month = g.month; status = "partiel"; }
+          else status = "à rapprocher";
+          break;
+        case "epargne": epa = -t.amount; break;
+        default: break;
+      }
+      rows.push({ t, rev: r2(rev), dep: r2(dep), epa: r2(epa), month, cat, fam: famOf(data, cat), status });
+    }
+    return { rows, groups: G };
+  }
+
+  function monthsRange(a, b) {
+    const out = []; let [y, m] = a.split("-").map(Number); const [y2, m2] = b.split("-").map(Number);
+    while (y < y2 || (y === y2 && m <= m2)) { out.push(`${y}-${pad(m)}`); m++; if (m > 12) { m = 1; y++; } }
+    return out;
+  }
+
+  function lastDate(data) {
+    let d = isoAdd(data.startDate, -1);
+    for (const t of data.tx) if (t.date > d) d = t.date;
+    for (const c of data.checkpoints) if (c.date > d) d = c.date;
+    return d;
+  }
+
+  function compute(data) {
+    const { rows, groups } = contributions(data);
+    const start = data.startDate, end = lastDate(data);
+    const months = monthsRange(start.slice(0, 7), (end < start ? start : end).slice(0, 7));
+    const M = Object.fromEntries(months.map((m) => [m, { month: m, rev: 0, dep: 0, epa: 0, cats: {}, fams: {}, revCats: {}, n: 0, toClass: 0, toCheck: 0 }]));
+    for (const r of rows) {
+      const m = M[r.month]; if (!m) continue;
+      m.rev += r.rev; m.dep += r.dep; m.epa += r.epa; m.n++;
+      if (r.dep) { m.cats[r.cat] = (m.cats[r.cat] || 0) + r.dep; m.fams[r.fam] = (m.fams[r.fam] || 0) + r.dep; }
+      if (!r.t.ok) m.toCheck++;
+      if (r.rev) m.revCats[r.cat] = (m.revCats[r.cat] || 0) + r.rev;
+      if (r.t.cat === "À classer" && !r.t.byUser) m.toClass++;
+    }
+    let cum = 0;
+    for (const m of months) {
+      const o = M[m];
+      o.rev = r2(o.rev); o.dep = r2(o.dep); o.epa = r2(o.epa);
+      o.saved = r2(o.rev - o.dep); cum = r2(cum + o.saved); o.cumSaved = cum;
+      o.rate = o.rev > 0 ? o.saved / o.rev : null;
+      for (const k in o.cats) o.cats[k] = r2(o.cats[k]);
+      for (const k in o.fams) o.fams[k] = r2(o.fams[k]);
+    }
+
+    // trésorerie jour par jour, par sous-compte
+    const days = [];
+    for (let d = isoAdd(start, -1); d <= end; d = isoAdd(d, 1)) days.push(d);
+    const subIds = Object.keys(data.subs);
+    const perSub = {};
+    for (const s of subIds) {
+      const sub = data.subs[s];
+      const flows = {};
+      for (const t of data.tx) if (t.sub === s) flows[t.date] = r2((flows[t.date] || 0) + t.amount);
+      const anchor = sub.anchor || null;
+      const series = []; let bal = null;
+      for (const d of days) {
+        if (anchor && d === anchor.date) bal = anchor.solde;
+        if (anchor && d > anchor.date) bal = r2((bal == null ? 0 : bal) + (flows[d] || 0));
+        if (!anchor) bal = r2((bal || 0) + (flows[d] || 0));
+        series.push(anchor && d < anchor.date ? 0 : bal);
+      }
+      perSub[s] = series;
+    }
+    // autres actifs : dernière valorisation connue + flux suivis depuis
+    const assets = data.assets;
+    const assetSeries = {};
+    for (const a of assets) {
+      if (a.fromStatements) continue;
+      const vals = data.valuations.filter((v) => v.asset === a.id).sort((x, y) => (x.date < y.date ? -1 : 1));
+      const flows = {};
+      for (const t of data.tx) if (t.cp === a.id && t.type === "epargne") flows[t.date] = r2((flows[t.date] || 0) - t.amount);
+      const byDate = {};
+      for (const x of vals) byDate[x.date] = x.value;
+      // valorisation antérieure au début du suivi : point de départ
+      let v = 0;
+      for (const x of vals) if (x.date < days[0]) v = x.value;
+      const s = [];
+      for (const d of days) {
+        if (byDate[d] != null) v = byDate[d]; // la valorisation du jour inclut les flux du jour
+        else v = r2(v + (flows[d] || 0));
+        s.push(v);
+      }
+      assetSeries[a.id] = s;
+    }
+    const daily = days.map((d, i) => {
+      const o = { date: d, sg: 0, revolut: 0, treso: 0, epargne: 0, bourse: 0, crypto: 0, patrimoine: 0 };
+      for (const s of subIds) { const a = data.subs[s].asset; o[a] = r2((o[a] || 0) + (perSub[s][i] || 0)); }
+      o.treso = r2(o.sg + o.revolut);
+      for (const a of assets) if (!a.fromStatements) { o[a.kind] = r2((o[a.kind] || 0) + assetSeries[a.id][i]); }
+      o.patrimoine = r2(o.treso + o.epargne + o.bourse + o.crypto);
+      return o;
+    });
+    // valeur actuelle de chaque actif
+    const lastI = days.length - 1;
+    const assetNow = assets.map((a) => {
+      let value;
+      if (a.fromStatements) value = daily[lastI] ? daily[lastI][a.id] : 0;
+      else value = assetSeries[a.id][lastI] || 0;
+      const vals = data.valuations.filter((v) => v.asset === a.id).sort((x, y) => (x.date < y.date ? -1 : 1));
+      const lastVal = vals[vals.length - 1] || null;
+      const flowsSince = data.tx.filter((t) => t.cp === a.id && t.type === "epargne" && (!lastVal || t.date > lastVal.date)).reduce((s, t) => s - t.amount, 0);
+      return { ...a, value: r2(value || 0), lastVal, flowsSince: r2(flowsSince) };
+    });
+
+    // contrôles : solde calculé vs solde imprimé
+    const idx = Object.fromEntries(days.map((d, i) => [d, i]));
+    const checks = data.checkpoints.map((c) => {
+      const i = idx[c.date];
+      const computed = i != null && perSub[c.sub] ? perSub[c.sub][i] : null;
+      return { ...c, computed, ok: computed != null && Math.abs(computed - c.solde) < 0.005 };
+    }).sort((a, b) => (a.date < b.date ? -1 : 1));
+
+    return { months: months.map((m) => M[m]), rows, groups, daily, assetNow, checks, start, end, perSub };
+  }
+
+  const api = {
+    portfolio, importOrder, computePortfolio, setStartPosition, KNOWN_TICKERS,
+    TYPES, TYPE_LABEL, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,
+    DEFAULT_FAMILIES, DEFAULT_CATEGORIES, cats, fams, famOf, famInfo, catInfo, knownCat,
+    addCategory, renameCategory, mergeCategory, moveCategory, addFamily, renameFamily, deleteFamily, migrate,
+    setAsk, validate, verifiedUntil, linkCandidates,
+    emptyData, parsePdfPages, parseRevolutCsv, importParsed, classifyTx, setTx, forgetRule,
+    link, unlink, groupInfo, suggestLinks, compute, contributions, monthsRange,
+    util: { r2, isoAdd, daysBetween, norm, squash, titleCase, uid },
+  };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.ArdoiseEngine = api;
+})(typeof window !== "undefined" ? window : globalThis);
