@@ -499,6 +499,38 @@ button.alertline{cursor:pointer}
 .ibtn:hover,.ibtn.on{color:var(--accent);background:var(--accent-soft)}
 .infotxt{margin:4px 0 10px;padding:8px 11px;border-radius:9px;background:var(--panel2);border:1px solid var(--line2)}
 .sug .what{line-height:1.45}
+
+/* Mon compte sur téléphone */
+@media (max-width:640px){
+  .kv{grid-template-columns:minmax(0,1fr);gap:1px 0}
+  .kv dt{font-size:12px;margin-top:8px}
+  .kv dd{overflow-wrap:anywhere}
+  table.rules,table.imps{display:block;min-width:0}
+  table.rules tbody,table.imps tbody{display:block}
+  table.rules tr,table.imps tr{display:grid;gap:2px 8px;padding:9px 0;border-bottom:1px solid var(--line2);align-items:center}
+  table.rules td,table.imps td{padding:0!important;border:0!important;text-align:left!important;min-width:0}
+  table.rules tr{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"n n b" "c t b"}
+  table.rules td:nth-child(1){grid-area:n;font-size:14px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  table.rules td:nth-child(2){grid-area:c;font-size:12.5px;color:var(--ink2);white-space:nowrap}
+  table.rules td:nth-child(3){grid-area:t;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  table.rules td:nth-child(3):not(:empty)::before{content:"· "}
+  table.rules td:nth-child(4){grid-area:b}
+  table.imps tr{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"f f v" "d c v"}
+  table.imps td:nth-child(1){grid-area:d;font-size:12px;color:var(--ink3);white-space:nowrap}
+  table.imps td:nth-child(2){grid-area:f;font-size:14px;overflow-wrap:anywhere}
+  table.imps td:nth-child(3){grid-area:c;font-size:12px;color:var(--ink2)}
+  table.imps td:nth-child(4){grid-area:v}
+  table.imps td:nth-child(1)::after{content:" ·"}
+}
+
+@media (max-width:640px){
+  .cm-row{grid-template-columns:26px minmax(0,1fr);row-gap:6px;padding:8px 2px;border-bottom:1px solid var(--line2);border-radius:0}
+  .cm-row>.row{grid-column:1/-1;display:flex;flex-wrap:nowrap;gap:6px;justify-content:flex-start}
+  .cm-row>.row select{flex:1;min-width:0}
+  .cm-row>.row .btn{padding:4px 8px}
+  .cm-row>span:nth-child(2){font-size:14px}
+  .cm-h .row{gap:4px}
+}
 </style>
 </head>
 <body>
@@ -3203,7 +3235,7 @@ function renderSet(main) {
       </section>
       <section class="panel pad"><h2>Affichage</h2>
         <div class="row" style="margin-top:12px"><span class="soft">Apparence sur cet appareil</span><div class="seg" id="themeSeg">${[["auto", "Auto"], ["light", "Jour"], ["dark", "Nuit"]].map(([k, l]) => `<button type="button" data-th="${k}" class="${THEME.get() === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
-        <p class="sub" style="margin:6px 0 0">Auto suit le réglage jour / nuit de ton téléphone ou de ton PC. Le bouton à côté de l'état de synchronisation, en haut, change aussi l'apparence.</p>
+        <p class="sub" style="margin:6px 0 0">Auto suit le réglage jour / nuit de ton téléphone ou de ton PC.</p>
         <label class="switch" style="margin-top:14px"><input type="checkbox" id="logos"${data.settings.logos ? " checked" : ""}> Afficher les logos des marchands</label>
         <p class="sub" style="margin:6px 0 0">Les logos sont téléchargés depuis internet (service d'icônes de DuckDuckGo) : seul le nom de domaine du marchand est envoyé, jamais tes montants ni tes opérations. Sans cette option, chaque opération montre l'icône de sa catégorie.</p>
         <h2 style="margin-top:18px">Comptes suivis</h2>
@@ -3222,10 +3254,10 @@ function renderSet(main) {
       <div class="tablewrap"><table class="checks stack"><thead><tr><th>Date</th><th>Compte</th><th class="r">Relevé</th><th class="r">Recalculé</th><th></th></tr></thead><tbody>
       ${C.checks.map((c) => `<tr><td class="num">${esc(dFR(c.date))}</td><td>${esc((data.subs[c.sub] || {}).label || c.sub)}</td><td class="r">${esc(eur(c.solde))}</td><td class="r">${c.computed == null ? "—" : esc(eur(c.computed))}</td><td>${c.ok ? `<span class="st ok">✓ au centime</span>` : `<span class="st ko">✕ écart ${c.computed == null ? "" : esc(eur(c.computed - c.solde))}</span>`}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Aucun relevé importé.</td></tr>`}
       </tbody></table></div></section>
-    <section class="panel pad" style="margin-top:14px"><h2>Ce qu'Ardoise a appris <span class="muted" style="font-weight:400">· ${rules.length}</span></h2><p class="sub" style="margin:4px 0 10px">Un choix s'applique aux prochaines opérations du même marchand et aux opérations pas encore vérifiées. Les opérations vérifiées ne changent jamais. Pour PayPal et les intermédiaires, la règle tient aussi compte du montant.</p>
-      <div class="tablewrap"><table class="checks"><tbody>${rules.map(([k, r]) => `<tr><td>${esc(r.example || k)}</td><td>${r.ask ? `<span class="tag warn">toujours demander</span>` : esc(r.cat || "")}</td><td class="muted">${r.ask ? "" : esc(E.TYPE_LABEL[r.type] || "")}</td><td class="r"><button class="btn ghost small" data-forget="${esc(k)}" type="button">Oublier</button></td></tr>`).join("") || `<tr><td class="muted">Rien pour l'instant.</td></tr>`}</tbody></table></div></section>
+    <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Ce qu'Ardoise a appris <span class="muted" style="font-weight:400">· ${rules.length}</span></h2>${IBTN}</div><p class="sub infotxt" hidden>Un choix s'applique aux prochaines opérations du même marchand et aux opérations pas encore vérifiées. Les opérations vérifiées ne changent jamais. Pour PayPal et les intermédiaires, la règle tient aussi compte du montant.</p>
+      <div class="tablewrap"><table class="checks rules"><tbody>${rules.map(([k, r]) => `<tr><td>${esc(r.example || k)}</td><td>${r.ask ? `<span class="tag warn">toujours demander</span>` : esc(r.cat || "")}</td><td class="muted">${r.ask ? "" : esc(E.TYPE_LABEL[r.type] || "")}</td><td class="r"><button class="btn ghost small" data-forget="${esc(k)}" type="button">Oublier</button></td></tr>`).join("") || `<tr><td class="muted">Rien pour l'instant.</td></tr>`}</tbody></table></div></section>
     <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Imports</h2>${IBTN}</div><p class="sub infotxt" hidden>Chaque relevé déposé, et les opérations qu'il a ajoutées.</p>
-      <div class="tablewrap"><table class="checks"><tbody>${data.imports.slice().reverse().map((i) => { const n = data.tx.filter((t) => t.src === i.id), nc = n.filter((t) => !t.ok).length; return `<tr><td class="num">${esc(new Date(i.at).toLocaleDateString("fr-FR"))}</td><td>${esc(i.file)}<div class="sub">${esc(i.subLabel || (data.subs[i.sub] || {}).label || "")}${i.period ? " · " + esc(dFR(i.period.from) + " → " + dFR(i.period.to)) : ""}</div></td><td class="r">${i.added} nouvelle${i.added > 1 ? "s" : ""} · ${i.dup} doublon${i.dup > 1 ? "s" : ""}${nc ? ` · <span class="neg">${nc} à vérifier</span>` : n.length ? ` · <span class="pos">vérifiées</span>` : ""}</td><td class="r">${n.length ? `<button class="btn ghost small" data-src="${i.id}" type="button">Voir</button>` : ""}</td></tr>`; }).join("") || `<tr><td class="muted">Aucun.</td></tr>`}</tbody></table></div></section>`;
+      <div class="tablewrap"><table class="checks imps"><tbody>${data.imports.slice().reverse().map((i) => { const n = data.tx.filter((t) => t.src === i.id), nc = n.filter((t) => !t.ok).length; return `<tr><td class="num">${esc(new Date(i.at).toLocaleDateString("fr-FR"))}</td><td>${esc(i.file)}<div class="sub">${esc(i.subLabel || (data.subs[i.sub] || {}).label || "")}${i.period ? " · " + esc(dFR(i.period.from) + " → " + dFR(i.period.to)) : ""}</div></td><td class="r">${i.added} nouvelle${i.added > 1 ? "s" : ""} · ${i.dup} doublon${i.dup > 1 ? "s" : ""}${nc ? ` · <span class="neg">${nc} à vérifier</span>` : n.length ? ` · <span class="pos">vérifiées</span>` : ""}</td><td class="r">${n.length ? `<button class="btn ghost small" data-src="${i.id}" type="button">Voir</button>` : ""}</td></tr>`; }).join("") || `<tr><td class="muted">Aucun.</td></tr>`}</tbody></table></div></section>`;
   bindSecurityPanel();
   const gr = $("#ghRe"); if (gr) gr.onclick = () => ghDialog();
   const go_ = $("#ghOut"); if (go_) go_.onclick = ghLogout;
@@ -3490,7 +3522,7 @@ function securityPanelHtml() {
         <div class="row">${pin ? `<button class="btn small" id="pinChg" type="button">Changer le code</button><button class="btn small" id="pinLock" type="button">Verrouiller maintenant</button><button class="btn ghost small" id="pinDel" type="button">Supprimer le code</button>` : `<button class="btn small primary" id="pinNew" type="button">Créer un code</button>`}</div></div>
       <div><h3 style="margin:0 0 4px;font-size:14px">Chiffrement des données dans GitHub ${enc ? `<span class="tag good">activé</span>` : `<span class="tag link">désactivé</span>`}</h3>
         <p class="sub" style="margin:0 0 10px">Ton fichier est chiffré avant d'être envoyé : sur GitHub, il est illisible, même pour GitHub ou quelqu'un qui aurait ton jeton. Chaque nouvel appareil demande une clé de secours. Si tu perds tous tes appareils et cette clé, tes données sont perdues.</p>
-        <div class="row">${store.mode !== "gh" ? `<span class="muted">Disponible quand tes données sont sur GitHub.</span>` : !pin ? `<span class="muted">Crée d'abord un code de verrouillage.</span>` : enc ? `<button class="btn small" id="encShow" type="button">Afficher la clé de secours</button><button class="btn ghost small" id="encOff" type="button">Désactiver</button>` : `<button class="btn small primary" id="encOn" type="button">Activer le chiffrement</button>`}</div></div>
+        <div class="row">${store.mode !== "gh" ? `<span class="sub">Disponible quand tes données sont sur GitHub.</span>` : !pin ? `<span class="sub">Crée d'abord un code de verrouillage.</span>` : enc ? `<button class="btn small" id="encShow" type="button">Afficher la clé de secours</button><button class="btn ghost small" id="encOff" type="button">Désactiver</button>` : `<button class="btn small primary" id="encOn" type="button">Activer le chiffrement</button>`}</div></div>
     </div></section>`;
 }
 function bindSecurityPanel() {
