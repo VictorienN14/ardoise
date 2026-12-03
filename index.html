@@ -2850,9 +2850,11 @@ function niceTicks(min, max, n) {
 const kfmt = (v) => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " k€" : Math.round(v) + " €";
 function svgEl(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
 
+// les graphes partent du premier jour du suivi : la veille ne sert qu'aux soldes de départ
+function plotDays() { const s = data.startDate; const p = s ? C.daily.filter((x) => x.date >= s) : C.daily; return p.length > 1 ? p : C.daily; }
 function drawLine() {
   const box = $("#lineChart"); if (!box) return;
-  let pts = C.daily;
+  let pts = plotDays();
   if (ui.range !== "all") { const days = ui.range === "1m" ? 31 : 92; pts = pts.slice(-days - 1); }
   box.innerHTML = "";
   const W = Math.max(320, box.clientWidth || 640), H = W < 520 ? 210 : 300, L = 54, R = 12, T = 10, B = 26;
@@ -3745,7 +3747,7 @@ function renderPat(main) {
 }
 function drawPatArea() {
   const box = $("#patArea"); if (!box) return; box.innerHTML = "";
-  const pts = C.daily, kinds = ["courant", "epargne", "av", "bourse", "crypto", "autre"];
+  const pts = plotDays(), kinds = ["courant", "epargne", "av", "bourse", "crypto", "autre"];
   const val = (p, k) => (k === "courant" ? p.treso : Math.max(0, p[k] || 0));
   const W = Math.max(320, box.clientWidth || 900), H = 240, L = 54, R = 12, T = 10, B = 26;
   const ticks = niceTicks(0, Math.max(1, ...pts.map((p) => kinds.reduce((s, k) => s + Math.max(0, val(p, k)), 0))), 4);

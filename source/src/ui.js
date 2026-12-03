@@ -771,7 +771,7 @@ function renderPat(main) {
 }
 function drawPatArea() {
   const box = $("#patArea"); if (!box) return; box.innerHTML = "";
-  const pts = C.daily, kinds = ["courant", "epargne", "av", "bourse", "crypto", "autre"];
+  const pts = plotDays(), kinds = ["courant", "epargne", "av", "bourse", "crypto", "autre"];
   const val = (p, k) => (k === "courant" ? p.treso : Math.max(0, p[k] || 0));
   const W = Math.max(320, box.clientWidth || 900), H = 240, L = 54, R = 12, T = 10, B = 26;
   const ticks = niceTicks(0, Math.max(1, ...pts.map((p) => kinds.reduce((s, k) => s + Math.max(0, val(p, k)), 0))), 4);
