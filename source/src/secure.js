@@ -51,7 +51,7 @@ const SEC = {
 
 /* écran de verrouillage */
 function renderLock(msg) {
-  $("#tabs").hidden = true; $("#importBtn").hidden = true; $("#exportBtn").hidden = true; $("#since").textContent = "";
+  $("#tabs").hidden = true; $("#importBtn").hidden = true; $("#exportBtn").hidden = true; $("#storeChip").hidden = true; $("#since").textContent = "";
   setStore("", "Verrouillé");
   const tries = +(localStorage.getItem(SEC.TRIES) || 0);
   $("#main").innerHTML = `<section class="welcome" style="max-width:380px;text-align:center">

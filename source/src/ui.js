@@ -99,7 +99,7 @@ function render() {
   if (!_stackObs && window.MutationObserver) { _stackObs = new MutationObserver(() => stackLabels($("#main"))); _stackObs.observe($("#main"), { childList: true, subtree: true }); }
   const main = $("#main");
   $("#tabs").hidden = !data;
-  $("#importBtn").hidden = !data; $("#exportBtn").hidden = !data;
+  $("#importBtn").hidden = !data; $("#exportBtn").hidden = !data; $("#storeChip").hidden = !data; // sans données, le compte n'a rien à montrer
   if (!data) { main.innerHTML = welcomeHtml(); bindWelcome(); return; }
   $("#since").textContent = "suivi depuis le " + dFR(data.startDate);
   $$(".tab").forEach((b) => b.classList.toggle("on", b.dataset.v === PARENT[ui.view]));
