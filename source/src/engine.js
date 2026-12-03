@@ -1318,7 +1318,7 @@
     }
     // autres actifs : dernière valorisation connue + flux suivis depuis
     const assets = data.assets;
-    const assetSeries = {};
+    const assetSeries = {}, backFrom = {};
     for (const a of assets) {
       if (a.fromStatements) continue;
       const vals = data.valuations.filter((v) => v.asset === a.id).sort((x, y) => (x.date < y.date ? -1 : 1));
@@ -1329,6 +1329,14 @@
       // valorisation antérieure au début du suivi : point de départ
       let v = 0;
       for (const x of vals) if (x.date < days[0]) v = x.value;
+      // aucune valeur avant le début du suivi : on remonte le temps depuis la première valeur connue,
+      // en retirant les virements faits entre-temps (les cours de bourse sont supposés stables avant)
+      const firstIn = vals.find((x) => x.date >= days[0]);
+      if (!vals.some((x) => x.date < days[0]) && firstIn) {
+        let f = 0; for (const d of days) { if (d > firstIn.date) break; f += flows[d] || 0; }
+        v = r2(firstIn.value - f);
+        if (firstIn.date > days[0]) backFrom[a.id] = firstIn.date;
+      }
       const s = [];
       for (const d of days) {
         if (byDate[d] != null) v = byDate[d]; // la valorisation du jour inclut les flux du jour
@@ -1358,7 +1366,7 @@
       const used = assetUsed(data, a.id);
       // un compte pré-rempli jamais servi reste caché : on ne voit que ses vrais comptes
       const hidden = !a.user && !used && !(a.fromStatements && Math.abs(value || 0) > 0.004);
-      return { ...a, value: r2(value || 0), lastVal, flowsSince: r2(flowsSince), used, hidden };
+      return { ...a, value: r2(value || 0), lastVal, flowsSince: r2(flowsSince), used, hidden, backFrom: backFrom[a.id] || null };
     });
 
     // contrôles : solde calculé vs solde imprimé
@@ -1403,6 +1411,7 @@
     if (data.assets.some((a) => !a.closed && a.name.toLowerCase() === c.name.toLowerCase())) return { error: "Un compte porte déjà ce nom." };
     const a = { id: uid("acc_"), ...c, user: true };
     data.assets.push(a);
+    if (f.value != null && Number.isFinite(f.value) && !/^\d{4}-\d{2}-\d{2}$/.test(f.date || "")) { data.assets.pop(); return { error: "Date incorrecte." }; }
     if (f.value != null && Number.isFinite(f.value) && f.date) data.valuations.push({ asset: a.id, date: f.date, value: r2(f.value) });
     return { id: a.id };
   }
