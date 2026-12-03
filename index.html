@@ -1060,7 +1060,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       t.raw = t.lines.join(" · ");
       const ref = t.raw.match(/(?:Référence|Reference)\s?:\s?([^·]+)/i);
       t.ref = ref ? ref[1].trim() : "";
-      // paiement par carte : « À : Carrefour City, Paris, FRA » donne le commerce, la ville et le pays
+      // paiement par carte : « À : <commerce>, <ville>, <pays> » donne le commerce, la ville et le pays
       const pl = /(Carte|Card)\s?:/i.test(t.raw) && t.raw.match(/(?:^|·\s)(?:À|A|To|De|From)\s?:\s?([^·,]+,[^·]+?)\s*(?:·|$)/);
       if (pl) t.place = pl[1].replace(/,\s*(FRA|NA|IDF|ARA|PAC|NAQ|OCC|HDF|GES|BRE|NOR|PDL|CVL|BFC|COR)$/, "").trim();
       t.dir = t.amount < 0 ? "out" : "in";
