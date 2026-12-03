@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://icons.duckduckgo.com; font-src 'self' data:; connect-src 'self' https://api.github.com https://eodhd.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://icons.duckduckgo.com; font-src 'self' data:; connect-src 'self' https://api.github.com https://eodhd.com; frame-src https://www.google.com https://maps.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1">
 <title>Ardoise</title>
 <meta name="theme-color" content="#1A2A70">
@@ -554,6 +554,11 @@ svg.donut:focus-visible,svg.scrub:focus-visible{outline:2px solid var(--focus);o
 svg.scrub .band{transition:x .18s cubic-bezier(.2,.8,.2,1),opacity .15s}
 svg.scrub .hit{cursor:crosshair}
 @media (prefers-reduced-motion:reduce){.dseg,.bm,svg.scrub .band{transition:none}.donut.intro .dseg{animation:none}}
+
+/* lieu d'une opération */
+.place-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:2px 0 8px}
+.place-map{width:100%;height:190px;border:1px solid var(--line);border-radius:12px;display:block;background:var(--panel2)}
+@media (max-width:640px){.place-map{height:170px}}
 </style>
 </head>
 <body>
@@ -1055,6 +1060,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       t.raw = t.lines.join(" · ");
       const ref = t.raw.match(/(?:Référence|Reference)\s?:\s?([^·]+)/i);
       t.ref = ref ? ref[1].trim() : "";
+      // paiement par carte : « À : Carrefour City, Paris, FRA » donne le commerce, la ville et le pays
+      const pl = /(Carte|Card)\s?:/i.test(t.raw) && t.raw.match(/(?:^|·\s)(?:À|A|To|De|From)\s?:\s?([^·,]+,[^·]+?)\s*(?:·|$)/);
+      if (pl) t.place = pl[1].replace(/,\s*(FRA|NA|IDF|ARA|PAC|NAQ|OCC|HDF|GES|BRE|NOR|PDL|CVL|BFC|COR)$/, "").trim();
       t.dir = t.amount < 0 ? "out" : "in";
       delete t.lines;
     }
@@ -1263,7 +1271,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       }
     }
     push();
-    for (const t of out.txs) { const sp = splitLabel(t.label); t.op = sp.op; t.party = titleCase(sp.party); t.ref = ((t.lines.join(" ").match(/R[ée]f\s?:\s?([A-Za-z0-9]{8,})/) || [])[1]) || ""; delete t.label; }
+    for (const t of out.txs) { const sp = splitLabel(t.label); t.op = sp.op; t.party = titleCase(sp.party); const dep = sp.op === "carte" && t.label.match(/^CARTE \d{2}\/\d{2}\/\d{2}\s+(\d{2})\s+[A-Z]/i); if (dep) t.place = t.party + " (" + dep[1] + ")"; t.ref = ((t.lines.join(" ").match(/R[ée]f\s?:\s?([A-Za-z0-9]{8,})/) || [])[1]) || ""; delete t.label; }
     if (out.closing && !out.closing.date && out.txs.length) out.closing.date = out.txs[out.txs.length - 1].date;
     out.sub = "boursobank:courant"; out.subLabel = "BoursoBank · compte courant"; out.asset = "boursobank"; out.bank = "BoursoBank";
     return finishCols(out);
@@ -1661,8 +1669,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const existing = data.tx.filter((t) => t.sub === parsed.sub);
     for (const p of parsed.txs) {
       if (p.date < start) { report.before++; continue; }
-      const t = { id: uid("t_"), sub: parsed.sub, asset: parsed.asset, date: p.date, vdate: p.vdate || p.date, amount: r2(p.amount), balance: p.balance != null ? p.balance : null, party: p.party || "", motif: p.motif || "", ref: p.ref || "", raw: p.raw || "", rtype: p.rtype || "", op: p.op || "", dir: p.amount < 0 ? "out" : "in", src: report.id, group: null, note: "", byUser: false, ok: false };
-      if (existing.some((e) => e.src !== report.id && sameTx(e, t))) { report.dup++; continue; }
+      const t = { id: uid("t_"), sub: parsed.sub, asset: parsed.asset, date: p.date, vdate: p.vdate || p.date, amount: r2(p.amount), balance: p.balance != null ? p.balance : null, party: p.party || "", motif: p.motif || "", ref: p.ref || "", raw: p.raw || "", rtype: p.rtype || "", op: p.op || "", place: p.place || "", dir: p.amount < 0 ? "out" : "in", src: report.id, group: null, note: "", byUser: false, ok: false };
+      const twin = existing.find((e) => e.src !== report.id && sameTx(e, t));
+      if (twin) { report.dup++; if (t.place && !twin.place) { twin.place = t.place; report.places = (report.places || 0) + 1; } continue; }
       classifyTx(data, t);
       if (t.cat && !knownCat(data, t.cat)) { const d = DEFAULT_CATEGORIES.find((c) => c.name === t.cat); data.categories.push(d ? { ...d } : { name: t.cat, family: "Autres dépenses", icon: "" }); }
       data.tx.push(t); existing.push(t); report.added++;
@@ -2626,10 +2635,11 @@ async function importFiles(files) {
   const html = reports.map((r) => {
     if (r.error) return `<div class="rep"><div class="t">${esc(r.file)}</div><div class="neg">${esc(r.error)}</div></div>`;
     if (r.kind === "bourse") { const o = r.order; return `<div class="rep"><div class="t">Avis d'opéré · ${esc(o.account)} · ${o.side === "achat" ? "achat" : "vente"} de ${esc(String(o.qty).replace(".", ","))} ${esc(o.name)}</div><div>${esc(dFR(o.date))} à ${esc(eur(o.price))} · net ${esc(eur(o.net))}${o.commission || o.frais ? ` dont ${esc(eur(o.commission + o.frais))} de frais` : ""}</div><div class="${r.dup ? "muted" : "pos"}">${r.dup ? "Déjà importé (ignoré)" : "Ajouté au portefeuille"}</div></div>`; }
+    const pl = r.places ? `<div class="soft">${r.places} lieu${r.places > 1 ? "x" : ""} de paiement ajouté${r.places > 1 ? "s" : ""} aux opérations déjà connues.</div>` : "";
     const ck = r.check ? (r.check.ok ? `<span class="st ok">✓ Relevé équilibré au centime · solde ${esc(eur(r.check.printed))}</span>` : `<span class="st ko">✕ Écart : calculé ${esc(eur(r.check.computed))}, relevé ${esc(eur(r.check.printed))}</span>`) : "";
     return `<div class="rep"><div class="t">${esc(r.subLabel)} · ${r.period ? "du " + dFR(r.period.from) + " au " + dFR(r.period.to) : esc(r.file)}</div>
       <div><b>${r.added}</b> nouvelle${r.added > 1 ? "s" : ""} opération${r.added > 1 ? "s" : ""} · ${r.dup} déjà connue${r.dup > 1 ? "s" : ""} (ignorée${r.dup > 1 ? "s" : ""})${r.before ? ` · ${r.before} avant le ${dFR(data.startDate)} (hors suivi)` : ""}</div>
-      ${ck}${r.warnings.map((w) => `<div class="muted">${esc(w)}</div>`).join("")}<div class="muted">${esc(r.file)}</div></div>`;
+      ${ck}${pl}${r.warnings.map((w) => `<div class="muted">${esc(w)}</div>`).join("")}<div class="muted">${esc(r.file)}</div></div>`;
   }).join("");
   const added = reports.filter((r) => r.added).map((r) => r.id);
   const nNew = reports.filter((r) => r.kind !== "bourse").reduce((s, r) => s + (r.added || 0), 0);
@@ -3383,6 +3393,20 @@ function opRow(r) {
     <td><select class="tsel" aria-label="Type">${optList(typeOpts, t.type)}</select></td>
   </tr>${ui.open === t.id ? detailRow(r) : ""}`;
 }
+/* lieu d'un paiement par carte : le relevé Revolut donne le commerce et la ville ; la carte aide à se souvenir de la dépense */
+function placeQuery(t) {
+  if (t.place) return t.place;
+  if (t.amount < 0 && (t.op === "carte" || /paiement par carte|card payment/i.test(t.raw || ""))) return t.party || "";
+  return "";
+}
+function placeBlock(t) {
+  const q = placeQuery(t); if (!q) return "";
+  const url = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
+  const show = !!t.place;
+  return `<div class="field place"><span>Lieu</span>
+    <div class="place-h"><b>${esc(q.replace(/,\s*/g, " · "))}</b><a class="btn small ghost" href="${url}" target="_blank" rel="noopener noreferrer">Ouvrir dans Maps</a></div>
+    ${show ? `<iframe class="place-map" title="Carte : ${esc(q)}" loading="lazy" referrerpolicy="no-referrer" src="https://www.google.com/maps?q=${encodeURIComponent(q)}&output=embed&hl=fr"></iframe>` : `<div class="sub">Lieu exact inconnu : le relevé ne donne que le nom du commerce. Un relevé PDF Revolut donne aussi la ville.</div>`}</div>`;
+}
 function detailRow(r) {
   const t = r.t;
   const g = t.group ? C.groups[t.group] : null;
@@ -3397,6 +3421,7 @@ function detailRow(r) {
       <div class="cands" id="cands">${cands.map((c) => `<label class="cand"><input type="checkbox" value="${c.t.id}"${ui.linkSel.has(c.t.id) ? " checked" : ""}><span class="muted num">${esc(dShort(c.t.date))}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.t.label)}${c.hint ? ` <span class="tag learn">${esc(c.hint)}</span>` : ""}</span><span class="amt ${c.t.amount > 0 ? "pos" : ""}">${esc(signed(c.t.amount))}</span></label>`).join("") || `<div class="muted" style="padding:6px">Rien à rattacher dans les 60 jours : seuls les ${t.amount > 0 ? "dépenses et frais" : "remboursements reçus"} pas encore rapprochés sont proposés.</div>`}</div>
       ${cands.length ? `<div class="row"><button class="btn small primary" data-act="link" type="button">Lier la sélection</button><span class="muted" id="linkSum"></span></div>` : ""}</div>`;
   return `<tr class="detail" data-for="${t.id}"><td colspan="6"><div class="phcat"><label class="field">Catégorie<select data-k="cat">${catOpts(t.cat)}</select></label><label class="field">Type<select data-k="type">${optList(typeOpts, t.type)}</select></label></div><div class="detail-grid">
+    ${placeBlock(t)}
     <div class="field"><label class="field">Libellé affiché<input data-k="label" value="${esc(t.label)}"></label>
       <label class="field">Note<input data-k="note" value="${esc(t.note || "")}" placeholder="Ex. place de match remboursée par un ami"></label>
       ${t.type === "epargne" ? `<label class="field">Vers quel placement ?<select data-k="cp"><option value="">— choisir —</option>${optList(assetsOpts, t.cp || "")}</select></label>` : ""}

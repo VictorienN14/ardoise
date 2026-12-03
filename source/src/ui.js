@@ -539,6 +539,20 @@ function opRow(r) {
     <td><select class="tsel" aria-label="Type">${optList(typeOpts, t.type)}</select></td>
   </tr>${ui.open === t.id ? detailRow(r) : ""}`;
 }
+/* lieu d'un paiement par carte : le relevé Revolut donne le commerce et la ville ; la carte aide à se souvenir de la dépense */
+function placeQuery(t) {
+  if (t.place) return t.place;
+  if (t.amount < 0 && (t.op === "carte" || /paiement par carte|card payment/i.test(t.raw || ""))) return t.party || "";
+  return "";
+}
+function placeBlock(t) {
+  const q = placeQuery(t); if (!q) return "";
+  const url = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
+  const show = !!t.place;
+  return `<div class="field place"><span>Lieu</span>
+    <div class="place-h"><b>${esc(q.replace(/,\s*/g, " · "))}</b><a class="btn small ghost" href="${url}" target="_blank" rel="noopener noreferrer">Ouvrir dans Maps</a></div>
+    ${show ? `<iframe class="place-map" title="Carte : ${esc(q)}" loading="lazy" referrerpolicy="no-referrer" src="https://www.google.com/maps?q=${encodeURIComponent(q)}&output=embed&hl=fr"></iframe>` : `<div class="sub">Lieu exact inconnu : le relevé ne donne que le nom du commerce. Un relevé PDF Revolut donne aussi la ville.</div>`}</div>`;
+}
 function detailRow(r) {
   const t = r.t;
   const g = t.group ? C.groups[t.group] : null;
@@ -553,6 +567,7 @@ function detailRow(r) {
       <div class="cands" id="cands">${cands.map((c) => `<label class="cand"><input type="checkbox" value="${c.t.id}"${ui.linkSel.has(c.t.id) ? " checked" : ""}><span class="muted num">${esc(dShort(c.t.date))}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.t.label)}${c.hint ? ` <span class="tag learn">${esc(c.hint)}</span>` : ""}</span><span class="amt ${c.t.amount > 0 ? "pos" : ""}">${esc(signed(c.t.amount))}</span></label>`).join("") || `<div class="muted" style="padding:6px">Rien à rattacher dans les 60 jours : seuls les ${t.amount > 0 ? "dépenses et frais" : "remboursements reçus"} pas encore rapprochés sont proposés.</div>`}</div>
       ${cands.length ? `<div class="row"><button class="btn small primary" data-act="link" type="button">Lier la sélection</button><span class="muted" id="linkSum"></span></div>` : ""}</div>`;
   return `<tr class="detail" data-for="${t.id}"><td colspan="6"><div class="phcat"><label class="field">Catégorie<select data-k="cat">${catOpts(t.cat)}</select></label><label class="field">Type<select data-k="type">${optList(typeOpts, t.type)}</select></label></div><div class="detail-grid">
+    ${placeBlock(t)}
     <div class="field"><label class="field">Libellé affiché<input data-k="label" value="${esc(t.label)}"></label>
       <label class="field">Note<input data-k="note" value="${esc(t.note || "")}" placeholder="Ex. place de match remboursée par un ami"></label>
       ${t.type === "epargne" ? `<label class="field">Vers quel placement ?<select data-k="cp"><option value="">— choisir —</option>${optList(assetsOpts, t.cp || "")}</select></label>` : ""}

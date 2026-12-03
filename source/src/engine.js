@@ -414,6 +414,9 @@
       t.raw = t.lines.join(" · ");
       const ref = t.raw.match(/(?:Référence|Reference)\s?:\s?([^·]+)/i);
       t.ref = ref ? ref[1].trim() : "";
+      // paiement par carte : « À : Carrefour City, Paris, FRA » donne le commerce, la ville et le pays
+      const pl = /(Carte|Card)\s?:/i.test(t.raw) && t.raw.match(/(?:^|·\s)(?:À|A|To|De|From)\s?:\s?([^·,]+,[^·]+?)\s*(?:·|$)/);
+      if (pl) t.place = pl[1].replace(/,\s*(FRA|NA|IDF|ARA|PAC|NAQ|OCC|HDF|GES|BRE|NOR|PDL|CVL|BFC|COR)$/, "").trim();
       t.dir = t.amount < 0 ? "out" : "in";
       delete t.lines;
     }
@@ -622,7 +625,7 @@
       }
     }
     push();
-    for (const t of out.txs) { const sp = splitLabel(t.label); t.op = sp.op; t.party = titleCase(sp.party); t.ref = ((t.lines.join(" ").match(/R[ée]f\s?:\s?([A-Za-z0-9]{8,})/) || [])[1]) || ""; delete t.label; }
+    for (const t of out.txs) { const sp = splitLabel(t.label); t.op = sp.op; t.party = titleCase(sp.party); const dep = sp.op === "carte" && t.label.match(/^CARTE \d{2}\/\d{2}\/\d{2}\s+(\d{2})\s+[A-Z]/i); if (dep) t.place = t.party + " (" + dep[1] + ")"; t.ref = ((t.lines.join(" ").match(/R[ée]f\s?:\s?([A-Za-z0-9]{8,})/) || [])[1]) || ""; delete t.label; }
     if (out.closing && !out.closing.date && out.txs.length) out.closing.date = out.txs[out.txs.length - 1].date;
     out.sub = "boursobank:courant"; out.subLabel = "BoursoBank · compte courant"; out.asset = "boursobank"; out.bank = "BoursoBank";
     return finishCols(out);
@@ -1020,8 +1023,9 @@
     const existing = data.tx.filter((t) => t.sub === parsed.sub);
     for (const p of parsed.txs) {
       if (p.date < start) { report.before++; continue; }
-      const t = { id: uid("t_"), sub: parsed.sub, asset: parsed.asset, date: p.date, vdate: p.vdate || p.date, amount: r2(p.amount), balance: p.balance != null ? p.balance : null, party: p.party || "", motif: p.motif || "", ref: p.ref || "", raw: p.raw || "", rtype: p.rtype || "", op: p.op || "", dir: p.amount < 0 ? "out" : "in", src: report.id, group: null, note: "", byUser: false, ok: false };
-      if (existing.some((e) => e.src !== report.id && sameTx(e, t))) { report.dup++; continue; }
+      const t = { id: uid("t_"), sub: parsed.sub, asset: parsed.asset, date: p.date, vdate: p.vdate || p.date, amount: r2(p.amount), balance: p.balance != null ? p.balance : null, party: p.party || "", motif: p.motif || "", ref: p.ref || "", raw: p.raw || "", rtype: p.rtype || "", op: p.op || "", place: p.place || "", dir: p.amount < 0 ? "out" : "in", src: report.id, group: null, note: "", byUser: false, ok: false };
+      const twin = existing.find((e) => e.src !== report.id && sameTx(e, t));
+      if (twin) { report.dup++; if (t.place && !twin.place) { twin.place = t.place; report.places = (report.places || 0) + 1; } continue; }
       classifyTx(data, t);
       if (t.cat && !knownCat(data, t.cat)) { const d = DEFAULT_CATEGORIES.find((c) => c.name === t.cat); data.categories.push(d ? { ...d } : { name: t.cat, family: "Autres dépenses", icon: "" }); }
       data.tx.push(t); existing.push(t); report.added++;
