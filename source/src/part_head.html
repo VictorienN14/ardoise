@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://icons.duckduckgo.com; font-src 'self' data:; connect-src 'self' https://api.github.com https://eodhd.com; frame-src https://www.google.com https://maps.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://icons.duckduckgo.com; font-src 'self' data:; connect-src 'self' https://api.github.com https://eodhd.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1">
 <title>Ardoise</title>
 <meta name="theme-color" content="#1A2A70">
@@ -15,7 +15,7 @@
   --line:#DADFEE; --line2:#E7EBF5; --accent:#2B4DB0; --accent-soft:#E4E9FA; --focus:#2B4DB0;
   --good:#0F7A3D; --good-soft:#E2F3E8; --warn:#9A5B00; --warn-soft:#FBEFD9; --bad:#B4362E; --bad-soft:#F9E4E2;
   --s-rev:#2a6fdb; --s-dep:#eb6834; --s-pat:#1baf7a; --s-sav:#6250d6; --grid:#E3E7F2; --mute-row:#9AA2BF;
-  --c1:#2a6fdb; --c2:#eb6834; --c3:#1baf7a; --c4:#eda100; --c5:#e87ba4; --c6:#008300; --c7:#6250d6; --c0:#8a919e;
+  --c1:#2a6fdb; --c2:#eb6834; --c3:#1baf7a; --c4:#eda100; --c5:#e87ba4; --c6:#008300; --c7:#6250d6; --c8:#9a6634; --c9:#0e8a8f; --c0:#8a919e;
   --g-rev:#1baf7a; --g-dep:#eb6834;
   --pri:#1E2F7A; --pri-ink:#FFFFFF;
   --hd-bg:linear-gradient(115deg,#1A2A70 0%,#24428F 55%,#2E5AAA 100%); --hd-ink:#FFFFFF; --hd-ink2:rgba(255,255,255,.74);
@@ -30,7 +30,7 @@
   --line:#2E3B78; --line2:#28346E; --accent:#9AA8E8; --accent-soft:#2B3780; --focus:#9AA8E8;
   --good:#53C47E; --good-soft:#15352E; --warn:#E3A848; --warn-soft:#352A1C; --bad:#EF7A70; --bad-soft:#3A2033;
   --s-rev:#4C8DF0; --s-dep:#e0652f; --s-pat:#1fae7c; --s-sav:#9085e9; --grid:#2C3870; --mute-row:#6F79A6;
-  --c1:#4C8DF0; --c2:#e0652f; --c3:#1fae7c; --c4:#d69300; --c5:#e0679a; --c6:#16ad3f; --c7:#9085e9; --c0:#7d86a3;
+  --c1:#4C8DF0; --c2:#e0652f; --c3:#1fae7c; --c4:#d69300; --c5:#e0679a; --c6:#16ad3f; --c7:#9085e9; --c8:#c08a55; --c9:#2fb3b0; --c0:#7d86a3;
   --g-rev:#1fae7c; --g-dep:#e0652f;
   --pri:#9AA8E8; --pri-ink:#0B1238;
   --hd-bg:linear-gradient(115deg,#111C52 0%,#18306F 55%,#1F3F88 100%); --hd-ink:#FFFFFF; --hd-ink2:rgba(255,255,255,.70);
@@ -42,7 +42,7 @@
   --line:#2E3B78; --line2:#28346E; --accent:#9AA8E8; --accent-soft:#2B3780; --focus:#9AA8E8;
   --good:#53C47E; --good-soft:#15352E; --warn:#E3A848; --warn-soft:#352A1C; --bad:#EF7A70; --bad-soft:#3A2033;
   --s-rev:#4C8DF0; --s-dep:#e0652f; --s-pat:#1fae7c; --s-sav:#9085e9; --grid:#2C3870; --mute-row:#6F79A6;
-  --c1:#4C8DF0; --c2:#e0652f; --c3:#1fae7c; --c4:#d69300; --c5:#e0679a; --c6:#16ad3f; --c7:#9085e9; --c0:#7d86a3;
+  --c1:#4C8DF0; --c2:#e0652f; --c3:#1fae7c; --c4:#d69300; --c5:#e0679a; --c6:#16ad3f; --c7:#9085e9; --c8:#c08a55; --c9:#2fb3b0; --c0:#7d86a3;
   --g-rev:#1fae7c; --g-dep:#e0652f;
   --pri:#9AA8E8; --pri-ink:#0B1238;
   --hd-bg:linear-gradient(115deg,#111C52 0%,#18306F 55%,#1F3F88 100%); --hd-ink:#FFFFFF; --hd-ink2:rgba(255,255,255,.70);
@@ -555,10 +555,26 @@ svg.scrub .band{transition:x .18s cubic-bezier(.2,.8,.2,1),opacity .15s}
 svg.scrub .hit{cursor:crosshair}
 @media (prefers-reduced-motion:reduce){.dseg,.bm,svg.scrub .band{transition:none}.donut.intro .dseg{animation:none}}
 
-/* lieu d'une opération */
-.place-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:2px 0 8px}
-.place-map{width:100%;height:190px;border:1px solid var(--line);border-radius:12px;display:block;background:var(--panel2)}
-@media (max-width:640px){.place-map{height:170px}}
+/* contrôle des soldes : ligne en écart et aide */
+.checks tr.ko-row td{background:color-mix(in srgb,var(--bad-soft) 55%,transparent)}
+.checks tr.ko-help td{background:color-mix(in srgb,var(--bad-soft) 30%,transparent);padding-top:4px}
+.checks tr.flash td{animation:flash 1.8s ease}
+@keyframes flash{0%,45%{background:color-mix(in srgb,var(--bad) 22%,var(--panel))}}
+@media (max-width:640px){.checks tr.flash td{animation:none}.checks tr.flash{animation:flash 1.8s ease}}
+
+/* couleur et logo des familles et catégories */
+.avbtn{appearance:none;border:0;cursor:pointer;padding:0;transition:transform .12s,box-shadow .12s}
+.avbtn:hover,.avbtn:focus-visible{transform:scale(1.08);box-shadow:0 0 0 2px var(--fc)}
+.st-prev{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--fc,var(--c0)) 12%,var(--panel));color:var(--fc,var(--c0));margin-bottom:12px}
+.st-prev .ic{width:22px;height:22px}.st-prev b{color:var(--ink)}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.sw{appearance:none;width:30px;height:30px;border-radius:50%;border:3px solid var(--panel);background:var(--fc);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.sw.on{box-shadow:0 0 0 2px var(--ink)}
+.icgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px;margin-top:6px;max-height:240px;overflow:auto}
+.icb{appearance:none;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--fc,var(--ink2));display:grid;place-items:center;cursor:pointer;padding:0;position:relative}
+.icb .ic{width:19px;height:19px}
+.icb i{position:absolute;bottom:1px;font-size:8.5px;font-style:normal;color:var(--ink3)}
+.icb.on{background:color-mix(in srgb,var(--fc) 16%,var(--panel));border-color:var(--fc);box-shadow:0 0 0 1px var(--fc)}
 </style>
 </head>
 <body>

@@ -245,7 +245,7 @@
 
     // ---------- graphiques ----------
     const lastRows = { "Tableau de bord": lastM, "Trésorerie": 1 + C.daily.length, "Familles": lastM };
-    const SLOT = { 1: "2A78D6", 2: "EB6834", 3: "1BAF7A", 4: "EDA100", 5: "E87BA4", 6: "008300", 7: "6250D6", 0: "8A919E" };
+    const SLOT = { 1: "2A78D6", 2: "EB6834", 3: "1BAF7A", 4: "EDA100", 5: "E87BA4", 6: "008300", 7: "6250D6", 8: "9A6634", 9: "0E8A8F", 0: "8A919E" };
     for (const f of Object.keys(zip.files).filter((n) => /^xl\/charts\/chart\d+\.xml$/.test(n))) {
       let xml = patchChart(await zip.file(f).async("string"), lastRows);
       if (xml.includes("'Familles'!")) {

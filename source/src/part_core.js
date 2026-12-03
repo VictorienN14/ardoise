@@ -357,11 +357,10 @@ async function importFiles(files) {
   const html = reports.map((r) => {
     if (r.error) return `<div class="rep"><div class="t">${esc(r.file)}</div><div class="neg">${esc(r.error)}</div></div>`;
     if (r.kind === "bourse") { const o = r.order; return `<div class="rep"><div class="t">Avis d'opéré · ${esc(o.account)} · ${o.side === "achat" ? "achat" : "vente"} de ${esc(String(o.qty).replace(".", ","))} ${esc(o.name)}</div><div>${esc(dFR(o.date))} à ${esc(eur(o.price))} · net ${esc(eur(o.net))}${o.commission || o.frais ? ` dont ${esc(eur(o.commission + o.frais))} de frais` : ""}</div><div class="${r.dup ? "muted" : "pos"}">${r.dup ? "Déjà importé (ignoré)" : "Ajouté au portefeuille"}</div></div>`; }
-    const pl = r.places ? `<div class="soft">${r.places} lieu${r.places > 1 ? "x" : ""} de paiement ajouté${r.places > 1 ? "s" : ""} aux opérations déjà connues.</div>` : "";
     const ck = r.check ? (r.check.ok ? `<span class="st ok">✓ Relevé équilibré au centime · solde ${esc(eur(r.check.printed))}</span>` : `<span class="st ko">✕ Écart : calculé ${esc(eur(r.check.computed))}, relevé ${esc(eur(r.check.printed))}</span>`) : "";
     return `<div class="rep"><div class="t">${esc(r.subLabel)} · ${r.period ? "du " + dFR(r.period.from) + " au " + dFR(r.period.to) : esc(r.file)}</div>
       <div><b>${r.added}</b> nouvelle${r.added > 1 ? "s" : ""} opération${r.added > 1 ? "s" : ""} · ${r.dup} déjà connue${r.dup > 1 ? "s" : ""} (ignorée${r.dup > 1 ? "s" : ""})${r.before ? ` · ${r.before} avant le ${dFR(data.startDate)} (hors suivi)` : ""}</div>
-      ${ck}${pl}${r.warnings.map((w) => `<div class="muted">${esc(w)}</div>`).join("")}<div class="muted">${esc(r.file)}</div></div>`;
+      ${ck}${r.warnings.map((w) => `<div class="muted">${esc(w)}</div>`).join("")}<div class="muted">${esc(r.file)}</div></div>`;
   }).join("");
   const added = reports.filter((r) => r.added).map((r) => r.id);
   const nNew = reports.filter((r) => r.kind !== "bourse").reduce((s, r) => s + (r.added || 0), 0);

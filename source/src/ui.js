@@ -1,5 +1,13 @@
 /* ---------------------------------------------------------------- icônes */
 const ICONS = {
+  car: "M5 17h14M4 13l2-5.5A2 2 0 0 1 7.9 6h8.2a2 2 0 0 1 1.9 1.5L20 13v4H4zM6 17v2M18 17v2M7.5 13.5h.01M16.5 13.5h.01", bus: "M6 3h12a2 2 0 0 1 2 2v12H4V5a2 2 0 0 1 2-2zM4 10h16M7 17v3M17 17v3M7.5 13.5h.01M16.5 13.5h.01",
+  bike: "M5.5 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18.5 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM5.5 15 9 8h6l3.5 7M9 8l3 7h3M14 5h2l-1 3",
+  heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z", book: "M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3",
+  paw: "M12 13c-2.8 0-5 3-5 5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2c0-2-2.2-5-5-5zM6 11a1.6 2 0 1 0 0-4 1.6 2 0 0 0 0 4zM18 11a1.6 2 0 1 0 0-4 1.6 2 0 0 0 0 4zM9.5 7a1.6 2 0 1 0 0-4 1.6 2 0 0 0 0 4zM14.5 7a1.6 2 0 1 0 0-4 1.6 2 0 0 0 0 4z",
+  music: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z", game: "M7 8h10a5 5 0 0 1 0 10c-1.6 0-2.6-1-3.2-2h-3.6c-.6 1-1.6 2-3.2 2a5 5 0 0 1 0-10zM8 11v3M6.5 12.5h3M15.5 12h.01M17.5 14h.01",
+  coffee: "M4 9h13v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3", glass: "M8 3h8l-.8 7a3.2 3.2 0 0 1-6.4 0zM12 13.5V20M8.5 21h7",
+  fuel: "M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 8l3.5 2v7a1.5 1.5 0 0 0 3 0V9L18 6", school: "M2 9l10-5 10 5-10 5zM6 11v5c0 1.2 2.7 3 6 3s6-1.8 6-3v-5M22 9v5",
+  leaf: "M5 19C5 10 11 4.5 20 4.5c0 9-5.5 14.5-15 14.5zM5 19l7-7", tool: "M14.5 5.5a4 4 0 0 0 4.9 4.9l-9 9a2.1 2.1 0 0 1-3-3l9-9a4 4 0 0 0-1.9-1.9z",
   home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z", key: "M8.5 15.5a4 4 0 1 1 5.6-5.6 4 4 0 0 1-5.6 5.6zM14 10l7-7M18 6l2 2M16 8l2 2",
   bolt: "M13 2L4 14h7l-1 8 9-12h-7z", sofa: "M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3zM6 17v2M18 17v2",
   basket: "M3 9h18l-2 11H5zM8 9l4-6 4 6M9 13v3M15 13v3", couple: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M10 20a6 6 0 0 1 12 0",
@@ -49,7 +57,7 @@ function avatar(t, cat, sm) {
 }
 
 /* ---------------------------------------------------------------- état de l'interface */
-const emptyFilter = () => ({ q: "", month: "", acct: "", status: "", type: "", cat: "", fam: "", srcs: null });
+const emptyFilter = () => ({ q: "", month: "", acct: "", status: "", type: "", cat: "", fam: "", from: "", to: "", srcs: null });
 ui.f = emptyFilter();
 ui.synOpen = new Set(); ui.synAll = false;
 
@@ -162,7 +170,8 @@ function renderDash(main) {
   let todo = "";
   if (toCheck.length) todo = `<button class="alertline warn" type="button" data-go="check"><span class="dot warn"></span><span><b>${toCheck.length} opération${toCheck.length > 1 ? "s" : ""} à vérifier</b>${details.length ? `<span class="sub">${esc(details.join(" · "))}</span>` : ""}</span>${ic("chev")}</button>`;
   else if (nLinks || fraisPend.length) todo = `<button class="alertline warn" type="button" data-go="links"><span class="dot warn"></span><span><b>Frais et remboursements à rapprocher</b><span class="sub">${esc(details.join(" · "))}</span></span>${ic("chev")}</button>`;
-  if (ko.length) todo += `<button class="alertline bad" type="button" data-go="set"><span class="dot bad"></span><span><b>${ko.length} solde${ko.length > 1 ? "s" : ""} en écart avec les relevés</b><span class="sub">Contrôle des soldes dans le compte</span></span>${ic("chev")}</button>`;
+  if (ko.length) { const k = ko[0], bank = E.BANK_SHORT[(data.subs[k.sub] || {}).asset] || "Compte";
+    todo += `<button class="alertline bad" type="button" data-go="checks"><span class="dot bad"></span><span><b>${ko.length > 1 ? ko.length + " écarts de solde · le premier : " : "Écart de solde · "}${esc(bank)} au ${esc(dShort(k.date))}</b><span class="sub">Relevé ${esc(eur(k.solde))} · recalculé ${k.computed == null ? "—" : esc(eur(k.computed))} · écart ${k.computed == null ? "—" : esc(signed(k.computed - k.solde))}</span></span>${ic("chev")}</button>`; }
   if (!todo) todo = `<div class="alertline good"><span class="dot good"></span><span>Tout est vérifié · soldes justes au centime (${C.checks.length} relevés)</span></div>`;
 
   // familles et catégories de la période
@@ -217,7 +226,8 @@ function renderDash(main) {
   $("#pMore").onclick = periodDialog;
   $$("[data-goto]").forEach((el) => { el.onclick = () => go(el.dataset.goto); el.onkeydown = (e) => { if (e.key === "Enter") el.onclick(); }; });
   $$("#rangeSeg button").forEach((b) => (b.onclick = () => { ui.range = b.dataset.r; drawLine(); $$("#rangeSeg button").forEach((x) => x.classList.toggle("on", x === b)); }));
-  $$(".todo button[data-go]").forEach((b) => (b.onclick = () => { const g = b.dataset.go; if (g === "toclass") { ui.f = { ...emptyFilter(), status: "toclass" }; go("ops"); } else if (g === "check") { ui.f = { ...emptyFilter(), status: "check" }; go("ops"); } else go(g); }));
+  $$(".todo button[data-go=checks]").forEach((b) => (b.onclick = () => { ui.focusCheck = true; go("set"); }));
+  $$(".todo button[data-go]:not([data-go=checks])").forEach((b) => (b.onclick = () => { const g = b.dataset.go; if (g === "toclass") { ui.f = { ...emptyFilter(), status: "toclass" }; go("ops"); } else if (g === "check") { ui.f = { ...emptyFilter(), status: "check" }; go("ops"); } else go(g); }));
   const toOps = (patch) => { ui.f = { ...emptyFilter(), month: one ? ui.period : "", ...patch }; go("ops"); };
   $$("[data-cat]").forEach((el) => { el.onclick = () => toOps({ cat: el.dataset.cat }); el.onkeydown = (e) => { if (e.key === "Enter") el.onclick(); }; });
   $$("[data-fam]").forEach((el) => { el.onclick = () => toOps({ fam: el.dataset.fam }); el.onkeydown = (e) => { if (e.key === "Enter") el.onclick(); }; });
@@ -454,6 +464,8 @@ function filteredRows() {
     if (f.type && t.type !== f.type) return false;
     if (f.cat && r.cat !== f.cat) return false;
     if (f.fam && r.fam !== f.fam) return false;
+    if (f.from && t.date <= f.from) return false;
+    if (f.to && t.date > f.to) return false;
     if (q && !(t.label + " " + t.raw + " " + t.note + " " + Math.abs(t.amount).toFixed(2).replace(".", ",")).toLowerCase().includes(q)) return false;
     return true;
   }).sort((a, b) => (a.t.date < b.t.date ? 1 : a.t.date > b.t.date ? -1 : 0));
@@ -497,6 +509,7 @@ function renderOps(main) {
       <select id="ft" aria-label="Type"><option value="">Tous les types</option>${optList(typeOpts, f.type)}</select>
       <select id="fc" aria-label="Catégorie">${catOpts(f.cat, "Toutes les catégories")}</select></div>
       ${f.fam ? `<button class="chip on" id="clrFam" type="button">${esc(f.fam)} ✕</button>` : ""}
+      ${f.from || f.to ? `<button class="chip on" id="clrRange" type="button">${f.from ? "après le " + esc(dShort(f.from)) : ""}${f.from && f.to ? " · " : ""}${f.to ? "jusqu'au " + esc(dShort(f.to)) : ""} ✕</button>` : ""}
       <span class="sp"></span><span class="muted num">${rows.length} opération${rows.length > 1 ? "s" : ""}${total ? " · dépenses réelles " + esc(eur(total)) : ""}</span>
     </div>
     <div class="panel tablewrap">
@@ -509,6 +522,7 @@ function renderOps(main) {
   $("#fq").oninput = () => { ui._typing = true; clearTimeout(ui._qt); ui._qt = setTimeout(upd, 180); };
   ["#fs", "#fm", "#fa", "#ft", "#fc"].forEach((s) => ($(s).onchange = () => { ui._typing = false; upd(); }));
   const cf = $("#clrFam"); if (cf) cf.onclick = () => { ui.f.fam = ""; renderOps(main); };
+  const cr = $("#clrRange"); if (cr) cr.onclick = () => { ui.f.from = ""; ui.f.to = ""; renderOps(main); };
   const cs = $("#clrSrc"); if (cs) cs.onclick = () => { ui.f.srcs = null; renderOps(main); };
   const vs = $("#valShown"); if (vs) vs.onclick = () => {
     const ids = rows.filter((r) => !r.t.ok).map((r) => r.t.id);
@@ -539,20 +553,6 @@ function opRow(r) {
     <td><select class="tsel" aria-label="Type">${optList(typeOpts, t.type)}</select></td>
   </tr>${ui.open === t.id ? detailRow(r) : ""}`;
 }
-/* lieu d'un paiement par carte : le relevé Revolut donne le commerce et la ville ; la carte aide à se souvenir de la dépense */
-function placeQuery(t) {
-  if (t.place) return t.place;
-  if (t.amount < 0 && (t.op === "carte" || /paiement par carte|card payment/i.test(t.raw || ""))) return t.party || "";
-  return "";
-}
-function placeBlock(t) {
-  const q = placeQuery(t); if (!q) return "";
-  const url = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
-  const show = !!t.place;
-  return `<div class="field place"><span>Lieu</span>
-    <div class="place-h"><b>${esc(q.replace(/,\s*/g, " · "))}</b><a class="btn small ghost" href="${url}" target="_blank" rel="noopener noreferrer">Ouvrir dans Maps</a></div>
-    ${show ? `<iframe class="place-map" title="Carte : ${esc(q)}" loading="lazy" referrerpolicy="no-referrer" src="https://www.google.com/maps?q=${encodeURIComponent(q)}&output=embed&hl=fr"></iframe>` : `<div class="sub">Lieu exact inconnu : le relevé ne donne que le nom du commerce. Un relevé PDF Revolut donne aussi la ville.</div>`}</div>`;
-}
 function detailRow(r) {
   const t = r.t;
   const g = t.group ? C.groups[t.group] : null;
@@ -567,7 +567,6 @@ function detailRow(r) {
       <div class="cands" id="cands">${cands.map((c) => `<label class="cand"><input type="checkbox" value="${c.t.id}"${ui.linkSel.has(c.t.id) ? " checked" : ""}><span class="muted num">${esc(dShort(c.t.date))}</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.t.label)}${c.hint ? ` <span class="tag learn">${esc(c.hint)}</span>` : ""}</span><span class="amt ${c.t.amount > 0 ? "pos" : ""}">${esc(signed(c.t.amount))}</span></label>`).join("") || `<div class="muted" style="padding:6px">Rien à rattacher dans les 60 jours : seuls les ${t.amount > 0 ? "dépenses et frais" : "remboursements reçus"} pas encore rapprochés sont proposés.</div>`}</div>
       ${cands.length ? `<div class="row"><button class="btn small primary" data-act="link" type="button">Lier la sélection</button><span class="muted" id="linkSum"></span></div>` : ""}</div>`;
   return `<tr class="detail" data-for="${t.id}"><td colspan="6"><div class="phcat"><label class="field">Catégorie<select data-k="cat">${catOpts(t.cat)}</select></label><label class="field">Type<select data-k="type">${optList(typeOpts, t.type)}</select></label></div><div class="detail-grid">
-    ${placeBlock(t)}
     <div class="field"><label class="field">Libellé affiché<input data-k="label" value="${esc(t.label)}"></label>
       <label class="field">Note<input data-k="note" value="${esc(t.note || "")}" placeholder="Ex. place de match remboursée par un ami"></label>
       ${t.type === "epargne" ? `<label class="field">Vers quel placement ?<select data-k="cp"><option value="">— choisir —</option>${optList(assetsOpts, t.cp || "")}</select></label>` : ""}
@@ -581,14 +580,14 @@ function detailRow(r) {
 function bindOpRows(body) {
   body.addEventListener("click", (e) => {
     const vb = e.target.closest("button[data-val]");
-    if (vb) { const t = data.tx.find((x) => x.id === vb.dataset.val); E.validate(data, [t.id], !t.ok); recompute(); markDirty(); refreshOps(); return; }
+    if (vb) { const t = data.tx.find((x) => x.id === vb.dataset.val); E.validate(data, [t.id], !t.ok); if (t.ok && ui.open === t.id) ui.open = null; recompute(); markDirty(); refreshOps(); return; }
     const b = e.target.closest("button[data-act]");
     if (b) {
       const id = b.closest("tr.detail").dataset.for;
       if (b.dataset.act === "unlink") { E.unlink(data, id); after("Rapprochement retiré."); }
       if (b.dataset.act === "link") {
         if (!ui.linkSel.size) return toast("Coche au moins une opération.");
-        E.link(data, [id, ...ui.linkSel]); ui.linkSel = new Set();
+        E.link(data, [id, ...ui.linkSel]); ui.linkSel = new Set(); ui.open = null;
         const t = data.tx.find((x) => x.id === id); E.validate(data, data.tx.filter((x) => x.group === t.group).map((x) => x.id), true);
         recompute(); const g = C.groups[t.group];
         after(g.frais ? (g.settled ? "Frais régularisés : ils sortent de tes dépenses." : "Lié. Reste " + eur(g.net) + " à te faire rembourser.") : "Lié. Dépense nette : " + eur(g.net) + " en " + g.cat + ".");
@@ -622,6 +621,8 @@ function updLinkSum(id) {
 function refreshOps() { if (ui.view === "ops") { const y = window.scrollY; renderOps($("#main")); window.scrollTo({ top: y }); } else render(); }
 function applyEdit(id, patch, quiet) {
   const t = data.tx.find((x) => x.id === id);
+  // classer une opération la valide : son détail se referme (sauf placement à préciser). Libellé et note : il reste ouvert.
+  if (("cat" in patch || "type" in patch) && ui.open === id) ui.open = null;
   if (patch.type === "epargne" && !t.cp) ui.open = id;
   const res = E.setTx(data, id, patch);
   recompute(); markDirty();
@@ -756,6 +757,22 @@ function drawPatArea() {
 }
 
 /* ---------------------------------------------------------------- réglages */
+/* apparence d'une famille (couleur + logo) ou d'une catégorie (logo) */
+const PICK_ICONS = ["home", "key", "bolt", "sofa", "basket", "couple", "phone", "health", "scissors", "fork", "tray", "coffee", "glass", "ticket", "music", "game", "train", "bus", "car", "bike", "fuel", "plane", "play", "cloud", "run", "shirt", "bag", "gift", "heart", "paw", "book", "school", "leaf", "tool", "doc", "bank", "case", "piggy", "tag", "in", "swap", "dots"];
+function styleDialog(kind, name, isNew) {
+  const f = kind === "fam" ? E.famInfo(data, name) : E.famInfo(data, E.famOf(data, name));
+  const c = kind === "cat" ? (E.cats(data).find((x) => x.name === name) || {}) : null;
+  let slot = f.slot || 0, icon = kind === "fam" ? f.icon || "dots" : (c.icon || "");
+  const prev = () => { const p = $("#stPrev"); if (p) { p.style.setProperty("--fc", `var(--c${slot})`); p.innerHTML = ic(icon || f.icon) + `<b>${esc(name)}</b>`; } };
+  const body = `<div class="st-prev" id="stPrev"></div>
+    ${kind === "fam" ? `<div class="eyebrow">Couleur</div><div class="swatches">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((k) => `<button type="button" class="sw${k === slot ? " on" : ""}" data-sw="${k}" style="--fc:var(--c${k})" aria-label="Couleur ${k}"></button>`).join("")}</div>` : `<p class="sub" style="margin:0 0 6px">La couleur est celle de sa famille, « ${esc(f.name)} ».</p>`}
+    <div class="eyebrow" style="margin-top:12px">Logo</div>
+    <div class="icgrid">${kind === "cat" ? `<button type="button" class="icb${!icon ? " on" : ""}" data-icb="" title="Celui de la famille" style="--fc:var(--c${slot})">${ic(f.icon)}<i>famille</i></button>` : ""}${PICK_ICONS.map((k) => `<button type="button" class="icb${k === icon ? " on" : ""}" data-icb="${k}" style="--fc:var(--c${slot})" aria-label="${k}">${ic(k)}</button>`).join("")}</div>`;
+  dialog(isNew ? `« ${name} » : couleur et logo` : `Apparence de « ${name} »`, body, [{ label: isNew ? "Plus tard" : "Annuler" }, { label: "Enregistrer", primary: true, fn: () => { const r = kind === "fam" ? E.setFamilyStyle(data, name, { slot, icon }) : E.setCategoryIcon(data, name, icon); if (r) toast(r); else { recompute(); markDirty(); render(); } } }]);
+  prev();
+  $$("#dlg [data-sw]").forEach((b) => (b.onclick = () => { slot = +b.dataset.sw; $$("#dlg [data-sw]").forEach((x) => x.classList.toggle("on", x === b)); $$("#dlg .icb").forEach((x) => x.style.setProperty("--fc", `var(--c${slot})`)); prev(); }));
+  $$("#dlg [data-icb]").forEach((b) => (b.onclick = () => { icon = b.dataset.icb; $$("#dlg [data-icb]").forEach((x) => x.classList.toggle("on", x === b)); prev(); }));
+}
 function renderSet(main) {
   const subs = Object.entries(data.subs);
   const rules = Object.entries(data.rules).sort((a, b) => (a[1].example || "").localeCompare(b[1].example || "", "fr"));
@@ -790,14 +807,22 @@ function renderSet(main) {
     ${securityPanelHtml()}
     <section class="panel pad" style="margin-top:14px"><div class="cm-h"><h2>Catégories</h2>
       <div class="row"><input class="inl" id="newFam" placeholder="Nouvelle famille"><button class="btn small" id="addFam" type="button">Ajouter la famille</button></div></div>
-      <p class="sub" style="margin:4px 0 12px">Renomme, déplace, fusionne ou supprime. Supprimer une catégorie demande où déplacer ses opérations (c'est une fusion). Les listes de choix sont triées par ordre alphabétique.</p>
-      ${E.fams(data).map((f) => { const cs = E.cats(data).filter((c) => c.family === f.name).sort((a, b) => fr(a.name, b.name)); return `<div class="cm-fam" data-fam="${esc(f.name)}"><div class="cm-h"><div class="opcell"><span class="av sm" style="--fc:var(--c${f.slot})">${ic(f.icon)}</span><b>${esc(f.name)}</b><span class="muted">${f.kind === "rev" ? "revenus" : f.kind === "neutre" ? "neutre" : ""}</span></div>
+      <p class="sub" style="margin:4px 0 12px">Touche un logo pour changer sa couleur ou son dessin. Renomme, déplace, fusionne ou supprime. Supprimer une catégorie demande où déplacer ses opérations (c'est une fusion). Les listes de choix sont triées par ordre alphabétique.</p>
+      ${E.fams(data).map((f) => { const cs = E.cats(data).filter((c) => c.family === f.name).sort((a, b) => fr(a.name, b.name)); return `<div class="cm-fam" data-fam="${esc(f.name)}"><div class="cm-h"><div class="opcell"><button type="button" class="av sm avbtn" data-fstyle="${esc(f.name)}" title="Changer la couleur et le logo" style="--fc:var(--c${f.slot})">${ic(f.icon)}</button><b>${esc(f.name)}</b><span class="muted">${f.kind === "rev" ? "revenus" : f.kind === "neutre" ? "neutre" : ""}</span></div>
         <div class="row"><button class="btn ghost small" data-fren="${esc(f.name)}" type="button">Renommer</button>${f.kind === "dep" ? `<button class="btn ghost small" data-fdel="${esc(f.name)}" type="button">Supprimer</button>` : ""}<input class="inl" placeholder="Nouvelle catégorie" data-newcat="${esc(f.name)}" style="width:170px"><button class="btn small" data-addcat="${esc(f.name)}" type="button">Ajouter</button></div></div>
-        <div class="cm-list">${cs.map((c) => `<div class="cm-row"><span class="av sm" style="--fc:var(--c${f.slot})">${ic(c.icon || f.icon)}</span><span>${esc(c.name)}<span class="n">${used[c.name] || 0} op.</span></span>${c.name === E.UNCLASSED || f.kind === "neutre" ? `<span></span>` : `<div class="row"><button class="btn ghost small" data-cren="${esc(c.name)}" type="button">Renommer</button><select class="inl" data-cmove="${esc(c.name)}" aria-label="Famille de ${esc(c.name)}">${famSel(f.name)}</select><button class="btn ghost small" data-cdel="${esc(c.name)}" type="button">Supprimer…</button></div>`}</div>`).join("")}</div></div>`; }).join("")}
+        <div class="cm-list">${cs.map((c) => `<div class="cm-row"><button type="button" class="av sm avbtn" data-cicon="${esc(c.name)}" title="Changer le logo" style="--fc:var(--c${f.slot})">${ic(c.icon || f.icon)}</button><span>${esc(c.name)}<span class="n">${used[c.name] || 0} op.</span></span>${c.name === E.UNCLASSED || f.kind === "neutre" ? `<span></span>` : `<div class="row"><button class="btn ghost small" data-cren="${esc(c.name)}" type="button">Renommer</button><select class="inl" data-cmove="${esc(c.name)}" aria-label="Famille de ${esc(c.name)}">${famSel(f.name)}</select><button class="btn ghost small" data-cdel="${esc(c.name)}" type="button">Supprimer…</button></div>`}</div>`).join("")}</div></div>`; }).join("")}
     </section>
     <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Contrôle des soldes</h2>${IBTN}</div><p class="sub infotxt" hidden>Le solde recalculé à partir de tes opérations, comparé au solde imprimé sur chaque relevé.</p>
       <div class="tablewrap"><table class="checks stack"><thead><tr><th>Date</th><th>Compte</th><th class="r">Relevé</th><th class="r">Recalculé</th><th></th></tr></thead><tbody>
-      ${C.checks.map((c) => `<tr><td class="num">${esc(dFR(c.date))}</td><td>${esc((data.subs[c.sub] || {}).label || c.sub)}</td><td class="r">${esc(eur(c.solde))}</td><td class="r">${c.computed == null ? "—" : esc(eur(c.computed))}</td><td>${c.ok ? `<span class="st ok">✓ au centime</span>` : `<span class="st ko">✕ écart ${c.computed == null ? "" : esc(eur(c.computed - c.solde))}</span>`}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Aucun relevé importé.</td></tr>`}
+      ${C.checks.map((c, i) => {
+        const st = c.raccord ? `<span class="st ok" title="Solde retrouvé après « ${esc(c.raccord.after)} » ; les écritures suivantes mènent au solde du relevé suivant.">✓ ${c.raccord.to ? "raccordé au relevé du " + esc(dFR(c.raccord.to)) : "solde retrouvé en cours de journée"}</span>`
+          : c.ok ? `<span class="st ok">✓ au centime</span>` : `<span class="st ko">✕ écart ${c.computed == null ? "" : esc(signed(c.computed - c.solde))}</span>`;
+        const row = `<tr class="${c.ok ? "" : "ko-row"}" id="chk-${i}"><td class="num">${esc(dFR(c.date))}</td><td>${esc((data.subs[c.sub] || {}).label || c.sub)}</td><td class="r">${esc(eur(c.solde))}</td><td class="r">${c.raccord ? esc(eur(c.solde)) : c.computed == null ? "—" : esc(eur(c.computed))}</td><td>${st}</td></tr>`;
+        if (c.ok) return row;
+        const d = c.computed == null ? null : Math.abs(c.computed - c.solde);
+        return row + `<tr class="ko-help"><td colspan="5"><div class="sub" style="margin-bottom:6px">${c.computed == null ? "Aucune opération de ce compte à cette date : un relevé manque peut-être avant celui-ci." : `Il manque une écriture, ou une écriture est en double. Souvent, une opération du montant de l'écart.`}</div>
+          <div class="row"><button class="btn small" type="button" data-chkops="${i}">Voir les opérations de la période</button>${d ? `<button class="btn small" type="button" data-chkamt="${i}">Chercher ${esc(eur(d))}</button>` : ""}</div></td></tr>`;
+      }).join("") || `<tr><td colspan="5" class="muted">Aucun relevé importé.</td></tr>`}
       </tbody></table></div></section>
     <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Ce qu'Ardoise a appris <span class="muted" style="font-weight:400">· ${rules.length}</span></h2>${IBTN}</div><p class="sub infotxt" hidden>Un choix s'applique aux prochaines opérations du même marchand et aux opérations pas encore vérifiées. Les opérations vérifiées ne changent jamais. Pour PayPal et les intermédiaires, la règle tient aussi compte du montant.</p>
       <div class="tablewrap"><table class="checks rules"><tbody>${rules.map(([k, r]) => `<tr><td>${esc(r.example || k)}</td><td>${r.ask ? `<span class="tag warn">toujours demander</span>` : esc(r.cat || "")}</td><td class="muted">${r.ask ? "" : esc(E.TYPE_LABEL[r.type] || "")}</td><td class="r"><button class="btn ghost small" data-forget="${esc(k)}" type="button">Oublier</button></td></tr>`).join("") || `<tr><td class="muted">Rien pour l'instant.</td></tr>`}</tbody></table></div></section>
@@ -813,10 +838,18 @@ function renderSet(main) {
   const sv = $("#svM"); if (sv) sv.onclick = saveManual;
   const op = $("#opM"); if (op) op.onclick = openDataFile;
   $$("#themeSeg button").forEach((b) => (b.onclick = () => THEME.set(b.dataset.th)));
+  // contrôle des soldes : aller voir les opérations en cause
+  const chkAsset = (c) => (data.subs[c.sub] || {}).asset || "";
+  const chkFrom = (c) => { const prev = C.checks.filter((x) => x.sub === c.sub && x.date < c.date && x.ok).pop(); return !prev ? "" : prev.raccord ? E.util.isoAdd(prev.date, -1) : prev.date; }; // relevé pris en cours de journée : on reprend toute sa journée
+  $$("[data-chkops]").forEach((b) => (b.onclick = () => { const c = C.checks[+b.dataset.chkops]; ui.f = { ...emptyFilter(), acct: chkAsset(c), from: chkFrom(c), to: c.date }; go("ops"); }));
+  $$("[data-chkamt]").forEach((b) => (b.onclick = () => { const c = C.checks[+b.dataset.chkamt]; ui.f = { ...emptyFilter(), acct: chkAsset(c), q: Math.abs(c.computed - c.solde).toFixed(2).replace(".", ",") }; go("ops"); }));
+  if (ui.focusCheck) { ui.focusCheck = false; const r = $(".ko-row"); if (r) setTimeout(() => { r.scrollIntoView({ block: "center", behavior: "smooth" }); r.classList.add("flash"); }, 60); }
   $("#logos").onchange = (e) => { data.settings.logos = e.target.checked; after(e.target.checked ? "Logos activés." : "Logos désactivés."); };
   const err = (m) => { if (m) toast(m); else after(); };
-  $("#addFam").onclick = () => err(E.addFamily(data, $("#newFam").value));
-  $$("[data-addcat]").forEach((b) => (b.onclick = () => err(E.addCategory(data, $(`[data-newcat="${CSS.escape(b.dataset.addcat)}"]`).value, b.dataset.addcat))));
+  $("#addFam").onclick = () => { const n = $("#newFam").value.trim(); const r = E.addFamily(data, n); err(r); if (!r && n) styleDialog("fam", n, true); };
+  $$("[data-addcat]").forEach((b) => (b.onclick = () => { const n = $(`[data-newcat="${CSS.escape(b.dataset.addcat)}"]`).value.trim(); const r = E.addCategory(data, n, b.dataset.addcat); err(r); if (!r && n) styleDialog("cat", n, true); }));
+  $$("[data-fstyle]").forEach((b) => (b.onclick = () => styleDialog("fam", b.dataset.fstyle)));
+  $$("[data-cicon]").forEach((b) => (b.onclick = () => styleDialog("cat", b.dataset.cicon)));
   $$("[data-cmove]").forEach((s) => (s.onchange = () => { E.moveCategory(data, s.dataset.cmove, s.value); after("Catégorie déplacée dans « " + s.value + " »."); }));
   $$("[data-cren]").forEach((b) => (b.onclick = () => askText("Renommer « " + b.dataset.cren + " »", b.dataset.cren, (v) => err(E.renameCategory(data, b.dataset.cren, v)), "Si ce nom existe déjà, les deux catégories sont fusionnées.")));
   $$("[data-fren]").forEach((b) => (b.onclick = () => askText("Renommer la famille « " + b.dataset.fren + " »", b.dataset.fren, (v) => err(E.renameFamily(data, b.dataset.fren, v)))));

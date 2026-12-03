@@ -28,6 +28,7 @@
     { name: "Abonnements", kind: "dep", slot: 5, icon: "play" },
     { name: "Sport", kind: "dep", slot: 6, icon: "run" },
     { name: "Shopping", kind: "dep", slot: 4, icon: "bag" },
+    { name: "Impôts & taxes", kind: "dep", slot: 8, icon: "doc" },
     { name: "Autres dépenses", kind: "dep", slot: 0, icon: "dots" },
     { name: "Revenus", kind: "rev", slot: 6, icon: "in" },
     { name: "Mouvements", kind: "neutre", slot: 0, icon: "swap" },
@@ -41,7 +42,7 @@
     ["Streaming & divertissement", "Abonnements", "play"], ["Logiciels & services en ligne", "Abonnements", "cloud"],
     ["Sport", "Sport", "run"],
     ["Vêtements & accessoires", "Shopping", "shirt"], ["Shopping divers", "Shopping", "bag"],
-    ["Cadeaux & dons", "Autres dépenses", "gift"], ["Impôts & taxes", "Autres dépenses", "doc"], ["Frais bancaires", "Autres dépenses", "bank"], ["Crédits & emprunts", "Autres dépenses", "bank"],
+    ["Cadeaux & dons", "Autres dépenses", "gift"], ["Impôts & taxes", "Impôts & taxes", "doc"], ["Frais bancaires", "Autres dépenses", "bank"], ["Crédits & emprunts", "Autres dépenses", "bank"],
     ["Frais pro", "Autres dépenses", "case"], ["Divers", "Autres dépenses", "dots"], [UNCLASSED, "Autres dépenses", "question"],
     ["Salaire", "Revenus", "in"], ["Allocations", "Revenus", "in"], ["Ventes", "Revenus", "tag"], ["Revenus divers", "Revenus", "in"],
     ["Épargne & placements", "Mouvements", "piggy"], ["Virement interne", "Mouvements", "swap"],
@@ -71,7 +72,7 @@
 
   function emptyData(startDate) {
     return {
-      app: "ardoise", version: 3,
+      app: "ardoise", version: 4,
       families: DEFAULT_FAMILIES.map((f) => ({ ...f })),
       categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
       settings: { logos: false },
@@ -124,12 +125,23 @@
     data.categories = data.categories.filter((x) => x.name !== from);
     touch(data); return null;
   }
+  // apparence : couleur et logo d'une famille, logo d'une catégorie ("" = celui de sa famille)
+  function setFamilyStyle(data, name, style) {
+    const f = data.families.find((x) => x.name === name); if (!f) return "Famille inconnue.";
+    if (style.slot != null) f.slot = Math.max(0, Math.min(9, +style.slot || 0));
+    if (style.icon) f.icon = String(style.icon);
+    touch(data); return null;
+  }
+  function setCategoryIcon(data, name, icon) {
+    const c = data.categories.find((x) => x.name === name); if (!c) return "Catégorie inconnue.";
+    c.icon = String(icon || ""); touch(data); return null;
+  }
   function moveCategory(data, name, family) { const c = data.categories.find((x) => x.name === name); if (c) { c.family = family; touch(data); } }
   function addFamily(data, name) {
     name = String(name || "").trim(); if (!name) return "Donne un nom à la famille.";
     if (data.families.some((f) => f.name === name)) return "Cette famille existe déjà.";
     const used = new Set(data.families.filter((f) => f.kind === "dep").map((f) => f.slot));
-    const slot = [1, 2, 3, 4, 5, 6, 7].find((k) => !used.has(k)) || 0;
+    const slot = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((k) => !used.has(k)) || 0;
     data.families.splice(data.families.findIndex((f) => f.kind !== "dep"), 0, { name, kind: "dep", slot, icon: "dots" });
     touch(data); return null;
   }
@@ -183,10 +195,24 @@
       }
       data.version = 3; migrated = true;
     }
+    if (data.version < 4) {
+      // les impôts ont leur propre famille, pour ne plus gonfler « Autres dépenses »
+      if (!data.families.some((f) => f.name === "Impôts & taxes")) {
+        const used = new Set(data.families.filter((f) => f.kind === "dep").map((f) => f.slot));
+        const slot = used.has(8) ? [9, 1, 2, 3, 4, 5, 6, 7].find((k) => !used.has(k)) || 8 : 8;
+        const at = data.families.findIndex((f) => f.name === "Autres dépenses");
+        data.families.splice(at >= 0 ? at : data.families.findIndex((f) => f.kind !== "dep"), 0, { name: "Impôts & taxes", kind: "dep", slot, icon: "doc" });
+      }
+      const c = data.categories.find((x) => x.name === "Impôts & taxes");
+      if (c && c.family === "Autres dépenses") c.family = "Impôts & taxes";
+      data.version = 4; migrated = true;
+    }
     for (const a of DEFAULT_ASSETS) if (!data.assets.some((x) => x.id === a.id)) data.assets.push({ ...a });
     // toute catégorie utilisée mais inconnue rejoint « Autres dépenses »
     for (const t of data.tx) if (t.cat && !knownCat(data, t.cat)) data.categories.push({ name: t.cat, family: "Autres dépenses", icon: "" });
     for (const t of data.tx) if (t.ok == null) t.ok = !!t.byUser;
+    // migration de compte Revolut déjà importée : neutre si tu ne l'as pas encore vérifiée
+    for (const t of data.tx) if (!t.ok && !t.byUser && t.type !== "interne" && /balance migration/i.test(t.raw || t.party || "")) { t.type = "interne"; t.cat = "Virement interne"; t.label = "Migration du compte Revolut"; migrated = true; }
     return { migrated };
   }
 
@@ -414,9 +440,6 @@
       t.raw = t.lines.join(" · ");
       const ref = t.raw.match(/(?:Référence|Reference)\s?:\s?([^·]+)/i);
       t.ref = ref ? ref[1].trim() : "";
-      // paiement par carte : « À : <commerce>, <ville>, <pays> » donne le commerce, la ville et le pays
-      const pl = /(Carte|Card)\s?:/i.test(t.raw) && t.raw.match(/(?:^|·\s)(?:À|A|To|De|From)\s?:\s?([^·,]+,[^·]+?)\s*(?:·|$)/);
-      if (pl) t.place = pl[1].replace(/,\s*(FRA|NA|IDF|ARA|PAC|NAQ|OCC|HDF|GES|BRE|NOR|PDL|CVL|BFC|COR)$/, "").trim();
       t.dir = t.amount < 0 ? "out" : "in";
       delete t.lines;
     }
@@ -625,7 +648,7 @@
       }
     }
     push();
-    for (const t of out.txs) { const sp = splitLabel(t.label); t.op = sp.op; t.party = titleCase(sp.party); const dep = sp.op === "carte" && t.label.match(/^CARTE \d{2}\/\d{2}\/\d{2}\s+(\d{2})\s+[A-Z]/i); if (dep) t.place = t.party + " (" + dep[1] + ")"; t.ref = ((t.lines.join(" ").match(/R[ée]f\s?:\s?([A-Za-z0-9]{8,})/) || [])[1]) || ""; delete t.label; }
+    for (const t of out.txs) { const sp = splitLabel(t.label); t.op = sp.op; t.party = titleCase(sp.party); t.ref = ((t.lines.join(" ").match(/R[ée]f\s?:\s?([A-Za-z0-9]{8,})/) || [])[1]) || ""; delete t.label; }
     if (out.closing && !out.closing.date && out.txs.length) out.closing.date = out.txs[out.txs.length - 1].date;
     out.sub = "boursobank:courant"; out.subLabel = "BoursoBank · compte courant"; out.asset = "boursobank"; out.bank = "BoursoBank";
     return finishCols(out);
@@ -877,6 +900,7 @@
     const a = t.amount, has = (re) => re.test(t._h), word = (re) => re.test(t._w); // word : mots entiers (évite les faux positifs dans les références)
     // flux internes
     if (has(/transfertdusolde/)) return { type: "interne", cat: "Virement interne" };
+    if (has(/balancemigration/)) return { type: "interne", cat: "Virement interne", label: "Migration du compte Revolut" }; // Revolut déplace le solde vers une autre entité : neutre
     if (t._self) return { type: "interne", cat: "Virement interne" }; // virement entre tes propres comptes (ton nom des deux côtés)
     if (has(/^changes?|changeen(eur|cny|usd)/)) return { type: "interne", cat: "Virement interne" };
     if (word(/ pea /) && (has(/epargne/) || t._self)) return { type: "epargne", cat: "Épargne & placements", cp: "pea" };
@@ -1023,9 +1047,9 @@
     const existing = data.tx.filter((t) => t.sub === parsed.sub);
     for (const p of parsed.txs) {
       if (p.date < start) { report.before++; continue; }
-      const t = { id: uid("t_"), sub: parsed.sub, asset: parsed.asset, date: p.date, vdate: p.vdate || p.date, amount: r2(p.amount), balance: p.balance != null ? p.balance : null, party: p.party || "", motif: p.motif || "", ref: p.ref || "", raw: p.raw || "", rtype: p.rtype || "", op: p.op || "", place: p.place || "", dir: p.amount < 0 ? "out" : "in", src: report.id, group: null, note: "", byUser: false, ok: false };
+      const t = { id: uid("t_"), sub: parsed.sub, asset: parsed.asset, date: p.date, vdate: p.vdate || p.date, amount: r2(p.amount), balance: p.balance != null ? p.balance : null, party: p.party || "", motif: p.motif || "", ref: p.ref || "", raw: p.raw || "", rtype: p.rtype || "", op: p.op || "", dir: p.amount < 0 ? "out" : "in", src: report.id, group: null, note: "", byUser: false, ok: false };
       const twin = existing.find((e) => e.src !== report.id && sameTx(e, t));
-      if (twin) { report.dup++; if (t.place && !twin.place) { twin.place = t.place; report.places = (report.places || 0) + 1; } continue; }
+      if (twin) { report.dup++; continue; }
       classifyTx(data, t);
       if (t.cat && !knownCat(data, t.cat)) { const d = DEFAULT_CATEGORIES.find((c) => c.name === t.cat); data.categories.push(d ? { ...d } : { name: t.cat, family: "Autres dépenses", icon: "" }); }
       data.tx.push(t); existing.push(t); report.added++;
@@ -1339,6 +1363,23 @@
       const computed = i != null && perSub[c.sub] ? perSub[c.sub][i] : null;
       return { ...c, computed, ok: computed != null && Math.abs(computed - c.solde) < 0.005 };
     }).sort((a, b) => (a.date < b.date ? -1 : 1));
+    // raccord entre deux envois : un relevé exporté en cours de journée s'arrête avant les dernières écritures du jour.
+    // On refait le calcul écriture par écriture depuis le solde de départ : si l'on retrouve son solde ce jour-là,
+    // l'envoi suivant reprend là où il s'arrêtait, et ses écritures mènent à son propre solde (vérifié de son côté).
+    const runs = {};
+    for (const s of subIds) {
+      const an = data.subs[s].anchor; let bal = an ? an.solde : 0; const list = [];
+      for (const t of data.tx) { if (t.sub !== s || (an && t.date <= an.date)) continue; bal = r2(bal + t.amount); list.push({ t, bal }); }
+      runs[s] = list;
+    }
+    for (const c of checks) {
+      if (c.ok || c.computed == null) continue;
+      const hit = (runs[c.sub] || []).find((x) => x.t.date === c.date && Math.abs(x.bal - c.solde) < 0.005);
+      if (!hit) continue;
+      const next = checks.find((n) => n.sub === c.sub && n.date > c.date && n.ok && !n.raccord);
+      c.ok = true;
+      c.raccord = { after: hit.t.label || hit.t.party || "", to: next ? next.date : null, toFrom: next ? next.from : null };
+    }
 
     const banks = stmtAssets.map((id) => ({ id, name: BANKS[id] || id, short: BANK_SHORT[id] || id }));
     return { months: months.map((m) => M[m]), rows, groups, daily, assetNow, checks, start, end, perSub, banks };
@@ -1350,7 +1391,7 @@
     DEFAULT_FAMILIES, DEFAULT_CATEGORIES, cats, fams, famOf, famInfo, catInfo, knownCat,
     addCategory, renameCategory, mergeCategory, moveCategory, addFamily, renameFamily, deleteFamily, migrate,
     setAsk, validate, verifiedUntil, linkCandidates,
-    emptyData, parsePdfPages, parseRevolutCsv, parseCsv, importParsed, classifyTx, setTx, forgetRule,
+    setFamilyStyle, setCategoryIcon, emptyData, parsePdfPages, parseRevolutCsv, parseCsv, importParsed, classifyTx, setTx, forgetRule,
     link, unlink, groupInfo, suggestLinks, compute, contributions, monthsRange,
     util: { r2, isoAdd, daysBetween, norm, squash, titleCase, uid },
   };
