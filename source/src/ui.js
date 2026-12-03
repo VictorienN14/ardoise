@@ -28,8 +28,8 @@ const catColor = (cat) => famColor(E.famOf(data, cat));
 /* logos des marchands (option, chargés depuis internet) */
 const LOGOS = [
   [/sncf/, "sncf-connect.com"], [/trainline/, "trainline.fr"], [/amazon web/, "aws.amazon.com"], [/amazon/, "amazon.fr"], [/uniqlo/, "uniqlo.com"], [/monoprix/, "monoprix.fr"], [/carrefour/, "carrefour.fr"],
-  [/^claude|anthropic/, "claude.ai"], [/openai|chatgpt/, "openai.com"], [/supabase/, "supabase.com"], [/ovh/, "ovhcloud.com"], [/mistral ai/, "mistral.ai"], [/lycamobile/, "lycamobile.fr"],
-  [/sfr/, "sfr.fr"], [/paypal/, "paypal.com"], [/idfm|ile de france mobilites/, "iledefrance-mobilites.fr"], [/vinci autoroutes/, "vinci-autoroutes.com"], [/gymlib/, "gymlib.com"], [/gymshark/, "gymshark.com"],
+  [/^claude|anthropic/, "claude.ai"], [/openai|chatgpt/, "openai.com"],
+  [/sfr/, "sfr.fr"], [/paypal/, "paypal.com"], [/idfm|ile de france mobilites/, "iledefrance-mobilites.fr"], [/vinci autoroutes/, "vinci-autoroutes.com"], [/gymlib/, "gymlib.com"],
   [/picard/, "picard.fr"], [/mcdonald/, "mcdonalds.fr"], [/^paul$/, "paul.fr"], [/^pret$/, "pret.fr"], [/brioche doree/, "briochedoree.fr"], [/castorama/, "castorama.fr"], [/relay/, "relay.com"], [/groupon/, "groupon.fr"],
   [/trip com/, "trip.com"], [/edreams/, "edreams.fr"], [/airbnb/, "airbnb.fr"], [/booking/, "booking.com"], [/netflix/, "netflix.com"], [/spotify/, "spotify.com"], [/disney/, "disneylandparis.com"],
   [/pharmacie lafayette/, "pharmacielafayette.com"], [/decathlon/, "decathlon.fr"], [/fnac/, "fnac.com"], [/instant gaming/, "instant-gaming.com"], [/getaround/, "getaround.com"], [/sixt/, "sixt.fr"], [/uber/, "uber.com"],
@@ -137,7 +137,7 @@ function sparkline(vals, w, h, color) {
 }
 
 function renderDash(main) {
-  if (!data.tx.length) { main.innerHTML = `<div class="panel pad empty"><p><b>Aucune opération pour l'instant.</b></p><p>Clique sur « Importer des relevés » ou glisse tes PDF et CSV sur cette page.</p></div>`; return; }
+  if (!data.tx.length) { main.innerHTML = `<div class="panel pad empty"><p><b>Aucune opération pour l'instant.</b></p><p>Touche « Importer » en haut ou glisse tes PDF et CSV sur cette page.</p></div>`; return; }
   if (!C.months.length) ui.period = "all";
   const ms = periodMonths().length ? periodMonths() : C.months, one = isMonth(ui.period), pm = one ? prevMonth(ui.period) : null;
   const m0 = ms[0].month, m1 = ms[ms.length - 1].month, whole = ui.period === "all";

@@ -72,7 +72,7 @@
       families: DEFAULT_FAMILIES.map((f) => ({ ...f })),
       categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
       settings: { logos: false },
-      startDate: startDate || "2026-09-01",
+      startDate: startDate || new Date().toISOString().slice(0, 8) + "01",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       assets: DEFAULT_ASSETS.map((a) => ({ ...a })),
@@ -149,8 +149,8 @@
     switch (cat) {
       case "Logement": return /loyer/.test(h) ? "Loyer" : "Énergie & assurance habitation";
       case "Abonnements & logiciels": return /netflix|spotify|disney|prime|deezer|canal|youtube|applemusic|crunchyroll|paramount/.test(h) ? "Streaming & divertissement" : "Logiciels & services en ligne";
-      case "Shopping": return /uniqlo|zara|asos|mango|pullandbear|gymshark|celio|kiabi|nike|adidas|zalando|bershka/.test(h) ? "Vêtements & accessoires" : /castorama|leroy|ikea|conforama|maisonsdumonde|darty|boulanger/.test(h) ? "Équipement maison" : "Shopping divers";
-      case "Sport & loisirs": return /gymshark/.test(h) ? "Vêtements & accessoires" : /gymlib|basicfit|fitness|athletisme|lefive|decathlon|anybuddy|wellpass|sport/.test(h) ? "Sport" : "Sorties & activités";
+      case "Shopping": return /uniqlo|zara|asos|mango|pullandbear|celio|kiabi|nike|adidas|zalando|bershka/.test(h) ? "Vêtements & accessoires" : /castorama|leroy|ikea|conforama|maisonsdumonde|darty|boulanger/.test(h) ? "Équipement maison" : "Shopping divers";
+      case "Sport & loisirs": return /gymlib|basicfit|fitness|athletisme|lefive|decathlon|anybuddy|wellpass|sport/.test(h) ? "Sport" : "Sorties & activités";
       default: return cat;
     }
   }
@@ -469,7 +469,16 @@
   }
 
   // ---------- Portefeuille ----------
-  const KNOWN_TICKERS = { FR0011871128: "PSP5.PA", FR0011550193: "ETZ.PA", FR0000120578: "SAN.PA", FR0000120321: "OR.PA", FR0011869353: "PE500.PA", LU1681043599: "CW8.PA", IE00B4L5Y983: "IWDA.AS", FR0013412020: "PAEEM.PA" };
+  const KNOWN_TICKERS = {
+    // principales actions françaises
+    FR0000120073: "AI.PA", NL0000235190: "AIR.PA", FR0000120628: "CS.PA", FR0000131104: "BNP.PA", FR0000120644: "BN.PA", FR0000052292: "RMS.PA",
+    FR0000121485: "KER.PA", FR0000120321: "OR.PA", FR0000121014: "MC.PA", FR0000120578: "SAN.PA", FR0000121972: "SU.PA", FR0000120271: "TTE.PA",
+    FR0000125486: "DG.PA", FR0000073272: "SAF.PA", FR0000121667: "EL.PA", FR0000133308: "ORA.PA", FR0000130809: "GLE.PA", FR0000045072: "ACA.PA",
+    FR0000125338: "CAP.PA", FR0010208488: "ENGI.PA", FR0000120693: "RI.PA", FR0000125007: "SGO.PA", FR0000121329: "HO.PA", FR0000124141: "VIE.PA",
+    FR0010307819: "LR.PA", FR0000130577: "PUB.PA", FR0000131906: "RNO.PA", FR0000120172: "CA.PA", FR0000120503: "EN.PA",
+    // ETF éligibles PEA et ETF monde courants
+    FR0011871128: "PSP5.PA", FR0011550193: "ETZ.PA", FR0011869353: "PE500.PA", LU1681043599: "CW8.PA", IE00B4L5Y983: "IWDA.AS", FR0013412020: "PAEEM.PA",
+  };
   function portfolio(data) {
     if (!data.portfolio) data.portfolio = { orders: [], start: [], lines: {} };
     return data.portfolio;
@@ -660,7 +669,7 @@
       if (has(/motifsport/)) return { type: "rembourse", cat: "Sport" };
     }
     if (has(/interetsdebiteurs|fraisbancaires|cotisation|commission|arrete/)) return { type: "depense", cat: "Frais bancaires" };
-    if (word(/ (sfr|lycamobile|orange|bouygues|sosh|free mobile|red by sfr) /)) return { type: "depense", cat: "Téléphone & internet" };
+    if (word(/ (sfr|orange|bouygues|sosh|free mobile|red by sfr) /)) return { type: "depense", cat: "Téléphone & internet" };
     // marchands
     const M = [
       ["Repas au travail", /newrest|sodexo|elior|compassgroup|eurest|api restauration/],
@@ -669,12 +678,12 @@
       ["Courses", /carrefour|monoprix|leclerc|intermarche|auchan|lidl|franprix|picard|casino|biocoop|naturalia|primeur|boulangerie|grandfrais|aldi|cora|systemeu|superu|hyperu/],
       ["Restaurants & bars", /restaurant|brasserie|bistro|cafe|mcdonald|burgerking|otacos|\bpaul\b|pretamanger|\bpret\b|briochedoree|deliveroo|ubereats|sushi|pizza|kebab|tacos|starbucks|kfc|subway|bagelstein|cojean|exki|leon|hippopotamus|buffalogrill|courtepaille/],
       ["Streaming & divertissement", /netflix|spotify|disneyplus|disney\+|primevideo|amazonprime|deezer|canal|mycanal|youtubepremium|applemusic|appletv|crunchyroll|paramount|molotov|twitch/],
-      ["Logiciels & services en ligne", /claude|anthropic|openai|chatgpt|mistralai|supabase|ovh|icloud|apple\.com|google|aws|amazonwebservices|notion|github|microsoft|dropbox|adobe/],
+      ["Logiciels & services en ligne", /claude|anthropic|openai|chatgpt|ovh|icloud|apple\.com|google|aws|amazonwebservices|notion|github|microsoft|dropbox|adobe/],
       ["Sport", /gymlib|basicfit|fitnesspark|onair|neoness|keepcool|decathlon|athletisme|lefive|urbansoccer|anybuddy|wellpass|climbing|escalade|piscine/],
-      ["Sorties & activités", /eurodisney|disneyland|instantgaming|steam|cinema|ugc|pathe|mk2|fnac|groupon|parisbasketball|ticketmaster|fnacspectacles|seetickets|concert|musee|bowling|escapegame/],
+      ["Sorties & activités", /eurodisney|disneyland|steam|cinema|ugc|pathe|mk2|fnac|groupon|ticketmaster|fnacspectacles|seetickets|concert|musee|bowling|escapegame/],
       ["Santé", /pharmacie|doctolib|drp|docteur|dr |medecin|dentiste|kine|opticien|laboratoire/],
-      ["Soins & services", /coiffure|pressing|retouche|barbier|2theloo|laposte|cordonnerie/],
-      ["Vêtements & accessoires", /uniqlo|zara|asos|mango|\bhm\b|handm|pullandbear|gymshark|celio|jules|bershka|kiabi|nike|adidas|zalando|levis|sezane|galerieslafayette|printemps|courir|footlocker/],
+      ["Soins & services", /coiffure|pressing|retouche|barbier|laposte|cordonnerie/],
+      ["Vêtements & accessoires", /uniqlo|zara|asos|mango|\bhm\b|handm|pullandbear|celio|jules|bershka|kiabi|nike|adidas|zalando|levis|sezane|galerieslafayette|printemps|courir|footlocker/],
       ["Équipement maison", /castorama|leroymerlin|ikea|conforama|maisonsdumonde|but|darty|boulanger|bricorama|monoprixmaison|habitat|lapeyre/],
       ["Shopping divers", /amazon|relay|philips|shein|fnac|cdiscount|aliexpress|action|normal|temu|ebay/],
       ["Cadeaux & dons", /cadeau|don /],

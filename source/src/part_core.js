@@ -1,5 +1,7 @@
 "use strict";
 const E = window.ArdoiseEngine, X = window.ArdoiseXlsx;
+const withStartFlag = (d) => { if (ui.startChosen) d.settings.startSet = true; return d; };
+const firstOfMonth = () => new Date().toISOString().slice(0, 8) + "01";
 const DATA_FILE = "ardoise-donnees.json", BACKUP_FILE = "ardoise-donnees.sauvegarde.json", XLSX_FILE = "Ardoise - synthese.xlsx";
 
 /* ---------------------------------------------------------------- utilitaires */
@@ -89,7 +91,7 @@ async function loadFromFolder(fresh) {
       } else if (fresh) toast("Données chargées depuis « " + store.dir.name + " ».");
     }
     else if (r) { setStore("warn", "Fichier illisible"); toast("« " + DATA_FILE + " » existe mais n'est pas un fichier Ardoise."); }
-    else { data = E.emptyData(ui.pendingStart || "2026-09-01"); recompute(); store.dirty = true; await saveNow(); render(); toast("Nouveau fichier « " + DATA_FILE + " » créé dans « " + store.dir.name + " »."); }
+    else { data = withStartFlag(E.emptyData(ui.pendingStart || firstOfMonth())); recompute(); store.dirty = true; await saveNow(); render(); toast("Nouveau fichier « " + DATA_FILE + " » créé dans « " + store.dir.name + " »."); }
   } catch (e) { setStore("warn", "Accès au dossier à rétablir"); render(); }
 }
 function setStore(state, txt) {
@@ -271,7 +273,7 @@ function firstUpload(current) {
   dialog("Premier envoi vers GitHub", `<p>Le dépôt ne contient pas encore de données. Que veux-tu y mettre ?</p>`, [
     ...(current ? [{ label: "Les données ouvertes ici", primary: true, fn: async () => { data = current; store.mode = "gh"; recompute(); markDirty(); await GH.save(); render(); toast("Données envoyées sur GitHub."); } }] : []),
     { label: "Mon fichier ardoise-donnees.json", primary: !current, fn: () => { ui.uploadToGh = true; $("#dataIn").click(); } },
-    { label: "Un nouveau suivi", fn: async () => { data = E.emptyData(ui.pendingStart || "2026-09-01"); store.mode = "gh"; recompute(); markDirty(); await GH.save(); render(); } },
+    { label: "Un nouveau suivi", fn: async () => { data = withStartFlag(E.emptyData(ui.pendingStart || firstOfMonth())); store.mode = "gh"; recompute(); markDirty(); await GH.save(); render(); } },
   ]);
 }
 function ghLogout() { GH.setCfg(null); GH.sha = null; store.mode = null; data = null; C = null; render(); toast("Déconnecté de GitHub sur cet appareil. Tes données restent dans ton dépôt."); }
@@ -313,15 +315,40 @@ async function importFiles(files) {
   const reports = [];
   // CSV d'abord (soldes ligne à ligne), puis PDF par ordre de date
   list.sort((a, b) => (/\.csv$/i.test(b.name) - /\.csv$/i.test(a.name)) || a.name.localeCompare(b.name));
+  const parsedList = [];
   for (const f of list) {
     try {
       const parsed = /\.csv$/i.test(f.name) ? E.parseRevolutCsv(await f.text()) : E.parsePdfPages(await pdfPages(f));
+      parsedList.push({ f, parsed });
+    } catch (e) { reports.push({ file: f.name, error: "Lecture impossible (" + e.message + ")." }); }
+  }
+  // premier import d'un suivi tout neuf : la date de début se cale sur les relevés déposés
+  // (1er jour du mois qui suit le premier relevé de chaque banque, pour que chaque compte soit couvert ; un changement d agence reste le même compte)
+  let autoStart = null;
+  if (!data.tx.length && !Object.keys(data.subs || {}).length && !(data.settings && data.settings.startSet)) {
+    const firsts = {}, lasts = [];
+    for (const { parsed } of parsedList) {
+      if (!parsed.kind || parsed.kind === "bourse" || !parsed.txs || !parsed.txs.length) continue;
+      const ds = parsed.txs.map((t) => t.date).sort(), from = (parsed.period && parsed.period.from) || ds[0];
+      const k = parsed.asset || parsed.sub; firsts[k] = firsts[k] && firsts[k] < from ? firsts[k] : from; lasts.push(ds[ds.length - 1]);
+    }
+    const fs_ = Object.values(firsts);
+    if (fs_.length) {
+      const latestFirst = fs_.sort().pop(), lastDate = lasts.sort().pop();
+      let st = latestFirst.endsWith("-01") ? latestFirst : E.util.isoAdd(latestFirst.slice(0, 8) + "28", 4).slice(0, 8) + "01";
+      if (st > lastDate) st = latestFirst;
+      data.startDate = st; autoStart = st;
+    }
+  }
+  for (const { f, parsed } of parsedList) {
+    try {
       if (!parsed.kind) { reports.push({ file: f.name, error: parsed.error }); continue; }
       if (parsed.kind === "bourse") { if (parsed.error) { reports.push({ file: f.name, error: parsed.error }); continue; } reports.push(E.importOrder(data, parsed, f.name)); continue; }
       reports.push(E.importParsed(data, parsed, f.name));
     } catch (e) { reports.push({ file: f.name, error: "Lecture impossible (" + e.message + ")." }); }
   }
   recompute(); markDirty(); render();
+  const startNote = autoStart ? `<p class="soft" style="margin:0 0 8px">Début du suivi fixé au <b>${esc(dFR(autoStart))}</b> d'après tes relevés. Chaque compte importé est couvert depuis cette date ; les opérations plus anciennes sont comptées « hors suivi ».</p>` : "";
   const html = reports.map((r) => {
     if (r.error) return `<div class="rep"><div class="t">${esc(r.file)}</div><div class="neg">${esc(r.error)}</div></div>`;
     if (r.kind === "bourse") { const o = r.order; return `<div class="rep"><div class="t">Avis d'opéré · ${esc(o.account)} · ${o.side === "achat" ? "achat" : "vente"} de ${esc(String(o.qty).replace(".", ","))} ${esc(o.name)}</div><div>${esc(dFR(o.date))} à ${esc(eur(o.price))} · net ${esc(eur(o.net))}${o.commission || o.frais ? ` dont ${esc(eur(o.commission + o.frais))} de frais` : ""}</div><div class="${r.dup ? "muted" : "pos"}">${r.dup ? "Déjà importé (ignoré)" : "Ajouté au portefeuille"}</div></div>`; }
@@ -333,7 +360,7 @@ async function importFiles(files) {
   const added = reports.filter((r) => r.added).map((r) => r.id);
   const nNew = reports.filter((r) => r.kind !== "bourse").reduce((s, r) => s + (r.added || 0), 0);
   if (!nNew && reports.some((r) => r.kind === "bourse" && r.added)) { dialog("Import terminé", html, [{ label: "Fermer" }, { label: "Voir le portefeuille", primary: true, fn: () => go("bourse") }]); return; }
-  dialog("Import terminé", html + (nNew ? `<p class="soft">${nNew} nouvelle${nNew > 1 ? "s" : ""} opération${nNew > 1 ? "s" : ""} à vérifier.</p>` : ""), nNew ? [{ label: "Fermer" }, { label: "Vérifier les nouvelles opérations", primary: true, fn: () => { ui.f = { ...emptyFilter(), srcs: added }; go("ops"); } }] : undefined);
+  dialog("Import terminé", startNote + html + (nNew ? `<p class="soft">${nNew} nouvelle${nNew > 1 ? "s" : ""} opération${nNew > 1 ? "s" : ""} à vérifier.</p>` : ""), nNew ? [{ label: "Fermer" }, { label: "Vérifier les nouvelles opérations", primary: true, fn: () => { ui.f = { ...emptyFilter(), srcs: added }; go("ops"); } }] : undefined);
 }
 /* ---------------------------------------------------------------- apparence (jour / nuit), propre à chaque appareil */
 const THEME = {

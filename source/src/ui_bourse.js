@@ -20,7 +20,7 @@ function renderBourse(main) {
   const cash = P.cash || {};
   const weights = PF.open.filter((p) => p.value != null);
   if (!P.orders.length && !P.start.length) {
-    main.innerHTML = `<section class="panel pad empty"><h2>Ton portefeuille</h2><p>Dépose tes avis d'opéré BoursoBank (PDF) avec « Importer des relevés » ou par glisser-déposer : Ardoise en déduit tes positions, ton prix de revient et tes plus-values.</p></section>`;
+    main.innerHTML = `<section class="panel pad empty"><h2>Ton portefeuille</h2><p>Dépose tes avis d'opéré BoursoBank (PDF) avec « Importer » ou par glisser-déposer : Ardoise en déduit tes positions, ton prix de revient et tes plus-values.</p></section>`;
     return;
   }
   main.innerHTML = `

@@ -2,11 +2,12 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://icons.duckduckgo.com; font-src 'self' data:; connect-src 'self' https://api.github.com https://eodhd.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1">
 <title>Ardoise</title>
 <meta name="theme-color" content="#1A2A70">
 <script>try{var t=localStorage.getItem("ardoise-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%231A2A70%22/%3E%3Cstop offset=%221%22 stop-color=%22%232E5AAA%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22url%28%23g%29%22/%3E%3Cg transform=%22translate%287 5%29 scale%28.86%29%22%3E%3Cpath d=%22M27 14 L41 27 Q50 23 59 27 L73 14 L74 38 Q81 52 77 68 Q72 85 50 91 Q28 85 23 68 Q19 52 26 38 Z%22 fill=%22%23F6F1E6%22/%3E%3Cpath d=%22M27 31 Q38 30 50 41 Q62 30 73 31 Q74 46 63 54 Q56 59 50 52 Q44 59 37 54 Q26 46 27 31 Z%22 fill=%22%2317245E%22/%3E%3Cpath d=%22M28 31 Q39 30 50 41 Q61 30 72 31%22 fill=%22none%22 stroke=%22%239AA8E8%22 stroke-width=%222.6%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2239.5%22 cy=%2243%22 r=%226.2%22 fill=%22%23F6F1E6%22/%3E%3Ccircle cx=%2260.5%22 cy=%2243%22 r=%226.2%22 fill=%22%23F6F1E6%22/%3E%3Ccircle cx=%2239.5%22 cy=%2243%22 r=%228.6%22 fill=%22none%22 stroke=%22%239AA8E8%22 stroke-width=%221.4%22/%3E%3Ccircle cx=%2260.5%22 cy=%2243%22 r=%228.6%22 fill=%22none%22 stroke=%22%239AA8E8%22 stroke-width=%221.4%22/%3E%3Cpath d=%22M50 47 L46.5 52.5 L50 59 L53.5 52.5 Z%22 fill=%22%239AA8E8%22/%3E%3Cg fill=%22none%22 stroke=%22%2317245E%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 opacity=%22.6%22%3E%3Cpath d=%22M39 66 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0%22/%3E%3Cpath d=%22M35.5 73 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0%22/%3E%3Cpath d=%22M42.5 80 q3.5 3 7 0 q3.5 3 7 0%22/%3E%3C/g%3E%3Cpath d=%22M25 50 Q22 66 33 80 M75 50 Q78 66 67 80%22 fill=%22none%22 stroke=%22%239AA8E8%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 opacity=%22.9%22/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Crect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%2317245E%22/%3E%3Cg transform=%22translate%287 5%29 scale%28.86%29%22%3E%3Cpath d=%22M27 14 L41 27 Q50 23 59 27 L73 14 L74 38 Q81 52 77 68 Q72 85 50 91 Q28 85 23 68 Q19 52 26 38 Z%22 fill=%22%23F6F1E6%22/%3E%3Cpath d=%22M27 31 Q38 30 50 41 Q62 30 73 31 Q74 46 63 54 Q56 59 50 52 Q44 59 37 54 Q26 46 27 31 Z%22 fill=%22%2317245E%22/%3E%3Cpath d=%22M28 31 Q39 30 50 41 Q61 30 72 31%22 fill=%22none%22 stroke=%22%239AA8E8%22 stroke-width=%222.6%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2239.5%22 cy=%2243%22 r=%226.2%22 fill=%22%23F6F1E6%22/%3E%3Ccircle cx=%2260.5%22 cy=%2243%22 r=%226.2%22 fill=%22%23F6F1E6%22/%3E%3Ccircle cx=%2239.5%22 cy=%2243%22 r=%228.6%22 fill=%22none%22 stroke=%22%239AA8E8%22 stroke-width=%221.4%22/%3E%3Ccircle cx=%2260.5%22 cy=%2243%22 r=%228.6%22 fill=%22none%22 stroke=%22%239AA8E8%22 stroke-width=%221.4%22/%3E%3Cpath d=%22M50 47 L46.5 52.5 L50 59 L53.5 52.5 Z%22 fill=%22%239AA8E8%22/%3E%3Cg fill=%22none%22 stroke=%22%2317245E%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 opacity=%22.6%22%3E%3Cpath d=%22M39 66 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0%22/%3E%3Cpath d=%22M35.5 73 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0%22/%3E%3Cpath d=%22M42.5 80 q3.5 3 7 0 q3.5 3 7 0%22/%3E%3C/g%3E%3Cpath d=%22M25 50 Q22 66 33 80 M75 50 Q78 66 67 80%22 fill=%22none%22 stroke=%22%239AA8E8%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 opacity=%22.9%22/%3E%3C/g%3E%3C/svg%3E">
 <style>
 /* Bleus profonds : bandeau marine dégradé, panneaux clairs le jour, nuit bleu nuit. Choix Auto / Jour / Nuit dans Réglages. */
 :root{
@@ -559,7 +560,7 @@ svg.scrub .hit{cursor:crosshair}
 <header class="top">
   <div class="top-in">
     <div class="top-row">
-      <button class="brand" id="brandBtn" type="button" title="Mon compte et réglages"><svg viewBox="0 0 100 100" aria-hidden="true"><rect x="1.5" y="1.5" width="97" height="97" rx="23" fill="#FFFFFF" fill-opacity=".12" stroke="#FFFFFF" stroke-opacity=".26" stroke-width="3"/><g transform="translate(9 7) scale(.82)"><path d="M27 14 L41 27 Q50 23 59 27 L73 14 L74 38 Q81 52 77 68 Q72 85 50 91 Q28 85 23 68 Q19 52 26 38 Z" fill="#F6F1E6"/><path d="M27 31 Q38 30 50 41 Q62 30 73 31 Q74 46 63 54 Q56 59 50 52 Q44 59 37 54 Q26 46 27 31 Z" fill="#17245E"/><path d="M28 31 Q39 30 50 41 Q61 30 72 31" fill="none" stroke="#9AA8E8" stroke-width="2.6" stroke-linejoin="round"/><circle cx="39.5" cy="43" r="6.2" fill="#F6F1E6"/><circle cx="60.5" cy="43" r="6.2" fill="#F6F1E6"/><circle cx="39.5" cy="43" r="8.6" fill="none" stroke="#9AA8E8" stroke-width="1.4"/><circle cx="60.5" cy="43" r="8.6" fill="none" stroke="#9AA8E8" stroke-width="1.4"/><path d="M50 47 L46.5 52.5 L50 59 L53.5 52.5 Z" fill="#9AA8E8"/><g fill="none" stroke="#17245E" stroke-width="1.5" stroke-linecap="round" opacity=".6"><path d="M39 66 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0"/><path d="M35.5 73 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0"/><path d="M42.5 80 q3.5 3 7 0 q3.5 3 7 0"/></g><path d="M25 50 Q22 66 33 80 M75 50 Q78 66 67 80" fill="none" stroke="#9AA8E8" stroke-width="1.8" stroke-linecap="round" opacity=".9"/></g></svg>Ardoise<small id="since" hidden></small></button>
+      <button class="brand" id="brandBtn" type="button" title="Mon compte et réglages"><svg viewBox="0 0 100 100" aria-hidden="true"><rect x="1.5" y="1.5" width="97" height="97" rx="23" fill="#17245E" stroke="#FFFFFF" stroke-opacity=".22" stroke-width="3"/><g transform="translate(9 7) scale(.82)"><path d="M27 14 L41 27 Q50 23 59 27 L73 14 L74 38 Q81 52 77 68 Q72 85 50 91 Q28 85 23 68 Q19 52 26 38 Z" fill="#F6F1E6"/><path d="M27 31 Q38 30 50 41 Q62 30 73 31 Q74 46 63 54 Q56 59 50 52 Q44 59 37 54 Q26 46 27 31 Z" fill="#17245E"/><path d="M28 31 Q39 30 50 41 Q61 30 72 31" fill="none" stroke="#9AA8E8" stroke-width="2.6" stroke-linejoin="round"/><circle cx="39.5" cy="43" r="6.2" fill="#F6F1E6"/><circle cx="60.5" cy="43" r="6.2" fill="#F6F1E6"/><circle cx="39.5" cy="43" r="8.6" fill="none" stroke="#9AA8E8" stroke-width="1.4"/><circle cx="60.5" cy="43" r="8.6" fill="none" stroke="#9AA8E8" stroke-width="1.4"/><path d="M50 47 L46.5 52.5 L50 59 L53.5 52.5 Z" fill="#9AA8E8"/><g fill="none" stroke="#17245E" stroke-width="1.5" stroke-linecap="round" opacity=".6"><path d="M39 66 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0"/><path d="M35.5 73 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0"/><path d="M42.5 80 q3.5 3 7 0 q3.5 3 7 0"/></g><path d="M25 50 Q22 66 33 80 M75 50 Q78 66 67 80" fill="none" stroke="#9AA8E8" stroke-width="1.8" stroke-linecap="round" opacity=".9"/></g></svg>Ardoise<small id="since" hidden></small></button>
       <span class="sp"></span>
       <button class="hbtn" id="importBtn" type="button" title="Importer des relevés (PDF, CSV, avis d'opéré)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Importer</span></button>
       <button class="hbtn pri" id="exportBtn" type="button" title="Exporter en Excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Excel</span></button>
@@ -712,7 +713,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       families: DEFAULT_FAMILIES.map((f) => ({ ...f })),
       categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
       settings: { logos: false },
-      startDate: startDate || "2026-09-01",
+      startDate: startDate || new Date().toISOString().slice(0, 8) + "01",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       assets: DEFAULT_ASSETS.map((a) => ({ ...a })),
@@ -789,8 +790,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     switch (cat) {
       case "Logement": return /loyer/.test(h) ? "Loyer" : "Énergie & assurance habitation";
       case "Abonnements & logiciels": return /netflix|spotify|disney|prime|deezer|canal|youtube|applemusic|crunchyroll|paramount/.test(h) ? "Streaming & divertissement" : "Logiciels & services en ligne";
-      case "Shopping": return /uniqlo|zara|asos|mango|pullandbear|gymshark|celio|kiabi|nike|adidas|zalando|bershka/.test(h) ? "Vêtements & accessoires" : /castorama|leroy|ikea|conforama|maisonsdumonde|darty|boulanger/.test(h) ? "Équipement maison" : "Shopping divers";
-      case "Sport & loisirs": return /gymshark/.test(h) ? "Vêtements & accessoires" : /gymlib|basicfit|fitness|athletisme|lefive|decathlon|anybuddy|wellpass|sport/.test(h) ? "Sport" : "Sorties & activités";
+      case "Shopping": return /uniqlo|zara|asos|mango|pullandbear|celio|kiabi|nike|adidas|zalando|bershka/.test(h) ? "Vêtements & accessoires" : /castorama|leroy|ikea|conforama|maisonsdumonde|darty|boulanger/.test(h) ? "Équipement maison" : "Shopping divers";
+      case "Sport & loisirs": return /gymlib|basicfit|fitness|athletisme|lefive|decathlon|anybuddy|wellpass|sport/.test(h) ? "Sport" : "Sorties & activités";
       default: return cat;
     }
   }
@@ -1109,7 +1110,16 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   }
 
   // ---------- Portefeuille ----------
-  const KNOWN_TICKERS = { FR0011871128: "PSP5.PA", FR0011550193: "ETZ.PA", FR0000120578: "SAN.PA", FR0000120321: "OR.PA", FR0011869353: "PE500.PA", LU1681043599: "CW8.PA", IE00B4L5Y983: "IWDA.AS", FR0013412020: "PAEEM.PA" };
+  const KNOWN_TICKERS = {
+    // principales actions françaises
+    FR0000120073: "AI.PA", NL0000235190: "AIR.PA", FR0000120628: "CS.PA", FR0000131104: "BNP.PA", FR0000120644: "BN.PA", FR0000052292: "RMS.PA",
+    FR0000121485: "KER.PA", FR0000120321: "OR.PA", FR0000121014: "MC.PA", FR0000120578: "SAN.PA", FR0000121972: "SU.PA", FR0000120271: "TTE.PA",
+    FR0000125486: "DG.PA", FR0000073272: "SAF.PA", FR0000121667: "EL.PA", FR0000133308: "ORA.PA", FR0000130809: "GLE.PA", FR0000045072: "ACA.PA",
+    FR0000125338: "CAP.PA", FR0010208488: "ENGI.PA", FR0000120693: "RI.PA", FR0000125007: "SGO.PA", FR0000121329: "HO.PA", FR0000124141: "VIE.PA",
+    FR0010307819: "LR.PA", FR0000130577: "PUB.PA", FR0000131906: "RNO.PA", FR0000120172: "CA.PA", FR0000120503: "EN.PA",
+    // ETF éligibles PEA et ETF monde courants
+    FR0011871128: "PSP5.PA", FR0011550193: "ETZ.PA", FR0011869353: "PE500.PA", LU1681043599: "CW8.PA", IE00B4L5Y983: "IWDA.AS", FR0013412020: "PAEEM.PA",
+  };
   function portfolio(data) {
     if (!data.portfolio) data.portfolio = { orders: [], start: [], lines: {} };
     return data.portfolio;
@@ -1300,7 +1310,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       if (has(/motifsport/)) return { type: "rembourse", cat: "Sport" };
     }
     if (has(/interetsdebiteurs|fraisbancaires|cotisation|commission|arrete/)) return { type: "depense", cat: "Frais bancaires" };
-    if (word(/ (sfr|lycamobile|orange|bouygues|sosh|free mobile|red by sfr) /)) return { type: "depense", cat: "Téléphone & internet" };
+    if (word(/ (sfr|orange|bouygues|sosh|free mobile|red by sfr) /)) return { type: "depense", cat: "Téléphone & internet" };
     // marchands
     const M = [
       ["Repas au travail", /newrest|sodexo|elior|compassgroup|eurest|api restauration/],
@@ -1309,12 +1319,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       ["Courses", /carrefour|monoprix|leclerc|intermarche|auchan|lidl|franprix|picard|casino|biocoop|naturalia|primeur|boulangerie|grandfrais|aldi|cora|systemeu|superu|hyperu/],
       ["Restaurants & bars", /restaurant|brasserie|bistro|cafe|mcdonald|burgerking|otacos|\bpaul\b|pretamanger|\bpret\b|briochedoree|deliveroo|ubereats|sushi|pizza|kebab|tacos|starbucks|kfc|subway|bagelstein|cojean|exki|leon|hippopotamus|buffalogrill|courtepaille/],
       ["Streaming & divertissement", /netflix|spotify|disneyplus|disney\+|primevideo|amazonprime|deezer|canal|mycanal|youtubepremium|applemusic|appletv|crunchyroll|paramount|molotov|twitch/],
-      ["Logiciels & services en ligne", /claude|anthropic|openai|chatgpt|mistralai|supabase|ovh|icloud|apple\.com|google|aws|amazonwebservices|notion|github|microsoft|dropbox|adobe/],
+      ["Logiciels & services en ligne", /claude|anthropic|openai|chatgpt|ovh|icloud|apple\.com|google|aws|amazonwebservices|notion|github|microsoft|dropbox|adobe/],
       ["Sport", /gymlib|basicfit|fitnesspark|onair|neoness|keepcool|decathlon|athletisme|lefive|urbansoccer|anybuddy|wellpass|climbing|escalade|piscine/],
-      ["Sorties & activités", /eurodisney|disneyland|instantgaming|steam|cinema|ugc|pathe|mk2|fnac|groupon|parisbasketball|ticketmaster|fnacspectacles|seetickets|concert|musee|bowling|escapegame/],
+      ["Sorties & activités", /eurodisney|disneyland|steam|cinema|ugc|pathe|mk2|fnac|groupon|ticketmaster|fnacspectacles|seetickets|concert|musee|bowling|escapegame/],
       ["Santé", /pharmacie|doctolib|drp|docteur|dr |medecin|dentiste|kine|opticien|laboratoire/],
-      ["Soins & services", /coiffure|pressing|retouche|barbier|2theloo|laposte|cordonnerie/],
-      ["Vêtements & accessoires", /uniqlo|zara|asos|mango|\bhm\b|handm|pullandbear|gymshark|celio|jules|bershka|kiabi|nike|adidas|zalando|levis|sezane|galerieslafayette|printemps|courir|footlocker/],
+      ["Soins & services", /coiffure|pressing|retouche|barbier|laposte|cordonnerie/],
+      ["Vêtements & accessoires", /uniqlo|zara|asos|mango|\bhm\b|handm|pullandbear|celio|jules|bershka|kiabi|nike|adidas|zalando|levis|sezane|galerieslafayette|printemps|courir|footlocker/],
       ["Équipement maison", /castorama|leroymerlin|ikea|conforama|maisonsdumonde|but|darty|boulanger|bricorama|monoprixmaison|habitat|lapeyre/],
       ["Shopping divers", /amazon|relay|philips|shein|fnac|cdiscount|aliexpress|action|normal|temu|ebay/],
       ["Cadeaux & dons", /cadeau|don /],
@@ -2013,6 +2023,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 <script>
 "use strict";
 const E = window.ArdoiseEngine, X = window.ArdoiseXlsx;
+const withStartFlag = (d) => { if (ui.startChosen) d.settings.startSet = true; return d; };
+const firstOfMonth = () => new Date().toISOString().slice(0, 8) + "01";
 const DATA_FILE = "ardoise-donnees.json", BACKUP_FILE = "ardoise-donnees.sauvegarde.json", XLSX_FILE = "Ardoise - synthese.xlsx";
 
 /* ---------------------------------------------------------------- utilitaires */
@@ -2102,7 +2114,7 @@ async function loadFromFolder(fresh) {
       } else if (fresh) toast("Données chargées depuis « " + store.dir.name + " ».");
     }
     else if (r) { setStore("warn", "Fichier illisible"); toast("« " + DATA_FILE + " » existe mais n'est pas un fichier Ardoise."); }
-    else { data = E.emptyData(ui.pendingStart || "2026-09-01"); recompute(); store.dirty = true; await saveNow(); render(); toast("Nouveau fichier « " + DATA_FILE + " » créé dans « " + store.dir.name + " »."); }
+    else { data = withStartFlag(E.emptyData(ui.pendingStart || firstOfMonth())); recompute(); store.dirty = true; await saveNow(); render(); toast("Nouveau fichier « " + DATA_FILE + " » créé dans « " + store.dir.name + " »."); }
   } catch (e) { setStore("warn", "Accès au dossier à rétablir"); render(); }
 }
 function setStore(state, txt) {
@@ -2284,7 +2296,7 @@ function firstUpload(current) {
   dialog("Premier envoi vers GitHub", `<p>Le dépôt ne contient pas encore de données. Que veux-tu y mettre ?</p>`, [
     ...(current ? [{ label: "Les données ouvertes ici", primary: true, fn: async () => { data = current; store.mode = "gh"; recompute(); markDirty(); await GH.save(); render(); toast("Données envoyées sur GitHub."); } }] : []),
     { label: "Mon fichier ardoise-donnees.json", primary: !current, fn: () => { ui.uploadToGh = true; $("#dataIn").click(); } },
-    { label: "Un nouveau suivi", fn: async () => { data = E.emptyData(ui.pendingStart || "2026-09-01"); store.mode = "gh"; recompute(); markDirty(); await GH.save(); render(); } },
+    { label: "Un nouveau suivi", fn: async () => { data = withStartFlag(E.emptyData(ui.pendingStart || firstOfMonth())); store.mode = "gh"; recompute(); markDirty(); await GH.save(); render(); } },
   ]);
 }
 function ghLogout() { GH.setCfg(null); GH.sha = null; store.mode = null; data = null; C = null; render(); toast("Déconnecté de GitHub sur cet appareil. Tes données restent dans ton dépôt."); }
@@ -2326,15 +2338,40 @@ async function importFiles(files) {
   const reports = [];
   // CSV d'abord (soldes ligne à ligne), puis PDF par ordre de date
   list.sort((a, b) => (/\.csv$/i.test(b.name) - /\.csv$/i.test(a.name)) || a.name.localeCompare(b.name));
+  const parsedList = [];
   for (const f of list) {
     try {
       const parsed = /\.csv$/i.test(f.name) ? E.parseRevolutCsv(await f.text()) : E.parsePdfPages(await pdfPages(f));
+      parsedList.push({ f, parsed });
+    } catch (e) { reports.push({ file: f.name, error: "Lecture impossible (" + e.message + ")." }); }
+  }
+  // premier import d'un suivi tout neuf : la date de début se cale sur les relevés déposés
+  // (1er jour du mois qui suit le premier relevé de chaque banque, pour que chaque compte soit couvert ; un changement d agence reste le même compte)
+  let autoStart = null;
+  if (!data.tx.length && !Object.keys(data.subs || {}).length && !(data.settings && data.settings.startSet)) {
+    const firsts = {}, lasts = [];
+    for (const { parsed } of parsedList) {
+      if (!parsed.kind || parsed.kind === "bourse" || !parsed.txs || !parsed.txs.length) continue;
+      const ds = parsed.txs.map((t) => t.date).sort(), from = (parsed.period && parsed.period.from) || ds[0];
+      const k = parsed.asset || parsed.sub; firsts[k] = firsts[k] && firsts[k] < from ? firsts[k] : from; lasts.push(ds[ds.length - 1]);
+    }
+    const fs_ = Object.values(firsts);
+    if (fs_.length) {
+      const latestFirst = fs_.sort().pop(), lastDate = lasts.sort().pop();
+      let st = latestFirst.endsWith("-01") ? latestFirst : E.util.isoAdd(latestFirst.slice(0, 8) + "28", 4).slice(0, 8) + "01";
+      if (st > lastDate) st = latestFirst;
+      data.startDate = st; autoStart = st;
+    }
+  }
+  for (const { f, parsed } of parsedList) {
+    try {
       if (!parsed.kind) { reports.push({ file: f.name, error: parsed.error }); continue; }
       if (parsed.kind === "bourse") { if (parsed.error) { reports.push({ file: f.name, error: parsed.error }); continue; } reports.push(E.importOrder(data, parsed, f.name)); continue; }
       reports.push(E.importParsed(data, parsed, f.name));
     } catch (e) { reports.push({ file: f.name, error: "Lecture impossible (" + e.message + ")." }); }
   }
   recompute(); markDirty(); render();
+  const startNote = autoStart ? `<p class="soft" style="margin:0 0 8px">Début du suivi fixé au <b>${esc(dFR(autoStart))}</b> d'après tes relevés. Chaque compte importé est couvert depuis cette date ; les opérations plus anciennes sont comptées « hors suivi ».</p>` : "";
   const html = reports.map((r) => {
     if (r.error) return `<div class="rep"><div class="t">${esc(r.file)}</div><div class="neg">${esc(r.error)}</div></div>`;
     if (r.kind === "bourse") { const o = r.order; return `<div class="rep"><div class="t">Avis d'opéré · ${esc(o.account)} · ${o.side === "achat" ? "achat" : "vente"} de ${esc(String(o.qty).replace(".", ","))} ${esc(o.name)}</div><div>${esc(dFR(o.date))} à ${esc(eur(o.price))} · net ${esc(eur(o.net))}${o.commission || o.frais ? ` dont ${esc(eur(o.commission + o.frais))} de frais` : ""}</div><div class="${r.dup ? "muted" : "pos"}">${r.dup ? "Déjà importé (ignoré)" : "Ajouté au portefeuille"}</div></div>`; }
@@ -2346,7 +2383,7 @@ async function importFiles(files) {
   const added = reports.filter((r) => r.added).map((r) => r.id);
   const nNew = reports.filter((r) => r.kind !== "bourse").reduce((s, r) => s + (r.added || 0), 0);
   if (!nNew && reports.some((r) => r.kind === "bourse" && r.added)) { dialog("Import terminé", html, [{ label: "Fermer" }, { label: "Voir le portefeuille", primary: true, fn: () => go("bourse") }]); return; }
-  dialog("Import terminé", html + (nNew ? `<p class="soft">${nNew} nouvelle${nNew > 1 ? "s" : ""} opération${nNew > 1 ? "s" : ""} à vérifier.</p>` : ""), nNew ? [{ label: "Fermer" }, { label: "Vérifier les nouvelles opérations", primary: true, fn: () => { ui.f = { ...emptyFilter(), srcs: added }; go("ops"); } }] : undefined);
+  dialog("Import terminé", startNote + html + (nNew ? `<p class="soft">${nNew} nouvelle${nNew > 1 ? "s" : ""} opération${nNew > 1 ? "s" : ""} à vérifier.</p>` : ""), nNew ? [{ label: "Fermer" }, { label: "Vérifier les nouvelles opérations", primary: true, fn: () => { ui.f = { ...emptyFilter(), srcs: added }; go("ops"); } }] : undefined);
 }
 /* ---------------------------------------------------------------- apparence (jour / nuit), propre à chaque appareil */
 const THEME = {
@@ -2396,7 +2433,7 @@ function welcomeHtml() {
   const remembered = !!store.dir, hosted = /^https?:/.test(location.protocol), gh = GH.cfg();
   const ghCard = `<div class="step"><span class="n">${ic("cloud")}</span><div><b>${gh.token ? "Reconnecte-toi à GitHub" : "Synchroniser avec GitHub"}</b> <span class="tag good">PC et téléphone</span>
       <div class="soft" style="margin:4px 0 10px">Tes données dans un dépôt privé de ton compte GitHub : les mêmes chiffres sur ton PC et ton téléphone, même PC éteint. Chaque enregistrement est gardé en historique.</div>
-      <div class="row"><button class="btn primary" id="wGh" type="button">${gh.token ? "Se reconnecter" : "Se connecter à GitHub"}</button><label class="check">Début du suivi <input type="date" id="wStart" value="2026-09-01" style="border:1px solid var(--line);border-radius:7px;padding:4px 6px;background:var(--panel)"></label></div></div></div>`;
+      <div class="row"><button class="btn primary" id="wGh" type="button">${gh.token ? "Se reconnecter" : "Se connecter à GitHub"}</button><label class="check">Début du suivi <input type="date" id="wStart" value="${firstOfMonth()}" style="border:1px solid var(--line);border-radius:7px;padding:4px 6px;background:var(--panel)"></label></div></div></div>`;
   const folderCard = fsSupported ? `<div class="step"><span class="n">${ic("home")}</span><div><b>${remembered ? "Rétablis l'accès à ton dossier" : "Un dossier sur cet ordinateur"}</b>
       <div class="soft" style="margin:4px 0 10px">${remembered ? `Dossier « ${esc(store.dir.name)} ». Ton navigateur redemande l'autorisation à chaque nouvelle session.` : `Par exemple <span class="num">OneDrive › Ardoise</span>. Pratique sur PC, mais pas accessible depuis ton téléphone.`}</div>
       <div class="row"><button class="btn ${hosted ? "" : "primary"}" id="wPick" type="button">${remembered ? "Rétablir l'accès" : "Choisir le dossier"}</button>${remembered ? `<button class="btn ghost" id="wPick2" type="button">Choisir un autre dossier</button>` : ""}</div></div></div>` : "";
@@ -2411,11 +2448,12 @@ function welcomeHtml() {
 }
 function bindWelcome() {
   const st = () => { const s = $("#wStart"); if (s && s.value) ui.pendingStart = s.value; };
+  const ws = $("#wStart"); if (ws) ws.onchange = () => { ui.startChosen = true; ui.pendingStart = ws.value; };
   const g = $("#wGh"); if (g) g.onclick = () => { st(); ghDialog(); };
   const p = $("#wPick"); if (p) p.onclick = () => { st(); store.dir ? regainAccess() : pickFolder(); };
   const p2 = $("#wPick2"); if (p2) p2.onclick = pickFolder;
   const o = $("#wOpen"); if (o) o.onclick = openDataFile;
-  const n = $("#wNew"); if (n) n.onclick = () => { data = E.emptyData(ui.pendingStart || "2026-09-01"); store.mode = "manual"; recompute(); markDirty(); render(); };
+  const n = $("#wNew"); if (n) n.onclick = () => { data = withStartFlag(E.emptyData(ui.pendingStart || firstOfMonth())); store.mode = "manual"; recompute(); markDirty(); render(); };
 }
 
 /* ---------- graphiques SVG ---------- */
@@ -2583,8 +2621,8 @@ const catColor = (cat) => famColor(E.famOf(data, cat));
 /* logos des marchands (option, chargés depuis internet) */
 const LOGOS = [
   [/sncf/, "sncf-connect.com"], [/trainline/, "trainline.fr"], [/amazon web/, "aws.amazon.com"], [/amazon/, "amazon.fr"], [/uniqlo/, "uniqlo.com"], [/monoprix/, "monoprix.fr"], [/carrefour/, "carrefour.fr"],
-  [/^claude|anthropic/, "claude.ai"], [/openai|chatgpt/, "openai.com"], [/supabase/, "supabase.com"], [/ovh/, "ovhcloud.com"], [/mistral ai/, "mistral.ai"], [/lycamobile/, "lycamobile.fr"],
-  [/sfr/, "sfr.fr"], [/paypal/, "paypal.com"], [/idfm|ile de france mobilites/, "iledefrance-mobilites.fr"], [/vinci autoroutes/, "vinci-autoroutes.com"], [/gymlib/, "gymlib.com"], [/gymshark/, "gymshark.com"],
+  [/^claude|anthropic/, "claude.ai"], [/openai|chatgpt/, "openai.com"],
+  [/sfr/, "sfr.fr"], [/paypal/, "paypal.com"], [/idfm|ile de france mobilites/, "iledefrance-mobilites.fr"], [/vinci autoroutes/, "vinci-autoroutes.com"], [/gymlib/, "gymlib.com"],
   [/picard/, "picard.fr"], [/mcdonald/, "mcdonalds.fr"], [/^paul$/, "paul.fr"], [/^pret$/, "pret.fr"], [/brioche doree/, "briochedoree.fr"], [/castorama/, "castorama.fr"], [/relay/, "relay.com"], [/groupon/, "groupon.fr"],
   [/trip com/, "trip.com"], [/edreams/, "edreams.fr"], [/airbnb/, "airbnb.fr"], [/booking/, "booking.com"], [/netflix/, "netflix.com"], [/spotify/, "spotify.com"], [/disney/, "disneylandparis.com"],
   [/pharmacie lafayette/, "pharmacielafayette.com"], [/decathlon/, "decathlon.fr"], [/fnac/, "fnac.com"], [/instant gaming/, "instant-gaming.com"], [/getaround/, "getaround.com"], [/sixt/, "sixt.fr"], [/uber/, "uber.com"],
@@ -2692,7 +2730,7 @@ function sparkline(vals, w, h, color) {
 }
 
 function renderDash(main) {
-  if (!data.tx.length) { main.innerHTML = `<div class="panel pad empty"><p><b>Aucune opération pour l'instant.</b></p><p>Clique sur « Importer des relevés » ou glisse tes PDF et CSV sur cette page.</p></div>`; return; }
+  if (!data.tx.length) { main.innerHTML = `<div class="panel pad empty"><p><b>Aucune opération pour l'instant.</b></p><p>Touche « Importer » en haut ou glisse tes PDF et CSV sur cette page.</p></div>`; return; }
   if (!C.months.length) ui.period = "all";
   const ms = periodMonths().length ? periodMonths() : C.months, one = isMonth(ui.period), pm = one ? prevMonth(ui.period) : null;
   const m0 = ms[0].month, m1 = ms[ms.length - 1].month, whole = ui.period === "all";
@@ -3396,7 +3434,7 @@ function renderBourse(main) {
   const cash = P.cash || {};
   const weights = PF.open.filter((p) => p.value != null);
   if (!P.orders.length && !P.start.length) {
-    main.innerHTML = `<section class="panel pad empty"><h2>Ton portefeuille</h2><p>Dépose tes avis d'opéré BoursoBank (PDF) avec « Importer des relevés » ou par glisser-déposer : Ardoise en déduit tes positions, ton prix de revient et tes plus-values.</p></section>`;
+    main.innerHTML = `<section class="panel pad empty"><h2>Ton portefeuille</h2><p>Dépose tes avis d'opéré BoursoBank (PDF) avec « Importer » ou par glisser-déposer : Ardoise en déduit tes positions, ton prix de revient et tes plus-values.</p></section>`;
     return;
   }
   main.innerHTML = `
