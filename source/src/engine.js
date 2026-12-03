@@ -68,7 +68,8 @@
   // banques dont Ardoise lit les relevés : nom complet et nom court
   const BANKS = { sg: "Société Générale", revolut: "Revolut", boursobank: "BoursoBank", ca: "Crédit Agricole", bpce: "Banque Populaire" };
   const BANK_SHORT = { sg: "SG", revolut: "Revolut", boursobank: "Bourso", ca: "CA", bpce: "BP" };
-  const ASSET_KIND_LABEL = { courant: "Trésorerie", epargne: "Livrets", bourse: "Bourse", crypto: "Crypto", av: "Assurance vie" };
+  const ASSET_KIND_LABEL = { courant: "Trésorerie", epargne: "Livrets", bourse: "Bourse", crypto: "Crypto", av: "Assurance vie", autre: "Autres" };
+  const ASSET_KINDS_USER = ["epargne", "bourse", "crypto", "av", "autre"];
 
   function emptyData(startDate) {
     return {
@@ -207,7 +208,7 @@
       if (c && c.family === "Autres dépenses") c.family = "Impôts & taxes";
       data.version = 4; migrated = true;
     }
-    for (const a of DEFAULT_ASSETS) if (!data.assets.some((x) => x.id === a.id)) data.assets.push({ ...a });
+    for (const a of DEFAULT_ASSETS) if (!data.assets.some((x) => x.id === a.id) && !(data.removedAssets || []).includes(a.id)) data.assets.push({ ...a });
     // toute catégorie utilisée mais inconnue rejoint « Autres dépenses »
     for (const t of data.tx) if (t.cat && !knownCat(data, t.cat)) data.categories.push({ name: t.cat, family: "Autres dépenses", icon: "" });
     for (const t of data.tx) if (t.ok == null) t.ok = !!t.byUser;
@@ -990,6 +991,7 @@
     const learned = rule && rule.cat && !rule.ask ? rule : null;
     const src = learned || base;
     t.type = (rule && rule.type) || src.type; t.cat = src.cat; t.cp = src.cp || (rule && rule.cp) || null;
+    if (t.cp) { const a = data.assets.find((x) => x.id === t.cp); if (!a || (a.closed && t.date > a.closed)) t.cp = null; } // compte supprimé ou déjà clôturé
     t.label = (rule && rule.label) || base.label || niceLabel(t);
     t.suggestedLabel = base.label || niceLabel(t);
     t.how = learned ? "appris" : (base.cat === UNCLASSED ? "à classer" : "règle");
@@ -1331,17 +1333,17 @@
       for (const d of days) {
         if (byDate[d] != null) v = byDate[d]; // la valorisation du jour inclut les flux du jour
         else v = r2(v + (flows[d] || 0));
-        s.push(v);
+        s.push(a.closed && d >= a.closed ? 0 : v); // clôturé : vidé ce jour-là, l'historique d'avant reste
       }
       assetSeries[a.id] = s;
     }
     const stmtAssets = [...new Set(subIds.map((s) => data.subs[s].asset))];
     const daily = days.map((d, i) => {
-      const o = { date: d, sg: 0, revolut: 0, treso: 0, epargne: 0, bourse: 0, crypto: 0, patrimoine: 0 };
+      const o = { date: d, sg: 0, revolut: 0, treso: 0, epargne: 0, bourse: 0, crypto: 0, av: 0, autre: 0, patrimoine: 0 };
       for (const s of subIds) { const a = data.subs[s].asset; o[a] = r2((o[a] || 0) + (perSub[s][i] || 0)); }
       o.treso = r2(stmtAssets.reduce((s, id) => s + (o[id] || 0), 0));
       for (const a of assets) if (!a.fromStatements) { o[a.kind] = r2((o[a.kind] || 0) + assetSeries[a.id][i]); }
-      o.patrimoine = r2(o.treso + o.epargne + o.bourse + o.crypto);
+      o.patrimoine = r2(o.treso + o.epargne + o.av + o.bourse + o.crypto + o.autre);
       return o;
     });
     // valeur actuelle de chaque actif
@@ -1353,7 +1355,10 @@
       const vals = data.valuations.filter((v) => v.asset === a.id).sort((x, y) => (x.date < y.date ? -1 : 1));
       const lastVal = vals[vals.length - 1] || null;
       const flowsSince = data.tx.filter((t) => t.cp === a.id && t.type === "epargne" && (!lastVal || t.date > lastVal.date)).reduce((s, t) => s - t.amount, 0);
-      return { ...a, value: r2(value || 0), lastVal, flowsSince: r2(flowsSince) };
+      const used = assetUsed(data, a.id);
+      // un compte pré-rempli jamais servi reste caché : on ne voit que ses vrais comptes
+      const hidden = !a.user && !used && !(a.fromStatements && Math.abs(value || 0) > 0.004);
+      return { ...a, value: r2(value || 0), lastVal, flowsSince: r2(flowsSince), used, hidden };
     });
 
     // contrôles : solde calculé vs solde imprimé
@@ -1385,7 +1390,48 @@
     return { months: months.map((m) => M[m]), rows, groups, daily, assetNow, checks, start, end, perSub, banks };
   }
 
+  /* ---------------------------------------------------------------- comptes du patrimoine */
+  function assetUsed(data, id) {
+    return data.valuations.some((v) => v.asset === id) || data.tx.some((t) => t.cp === id || t.asset === id) || Object.values(data.subs).some((s) => s.asset === id);
+  }
+  function cleanAsset(f) {
+    return { name: String(f.name || "").trim().slice(0, 60), bank: String(f.bank || "").trim().slice(0, 40), kind: ASSET_KINDS_USER.includes(f.kind) ? f.kind : "autre" };
+  }
+  function addAsset(data, f) {
+    const c = cleanAsset(f);
+    if (!c.name) return { error: "Donne un nom au compte." };
+    if (data.assets.some((a) => !a.closed && a.name.toLowerCase() === c.name.toLowerCase())) return { error: "Un compte porte déjà ce nom." };
+    const a = { id: uid("acc_"), ...c, user: true };
+    data.assets.push(a);
+    if (f.value != null && Number.isFinite(f.value) && f.date) data.valuations.push({ asset: a.id, date: f.date, value: r2(f.value) });
+    return { id: a.id };
+  }
+  function editAsset(data, id, f) {
+    const a = data.assets.find((x) => x.id === id); if (!a) return { error: "Compte introuvable." };
+    const c = cleanAsset({ kind: a.kind, ...f });
+    if (!c.name) return { error: "Donne un nom au compte." };
+    if (data.assets.some((x) => x !== a && !x.closed && x.name.toLowerCase() === c.name.toLowerCase())) return { error: "Un compte porte déjà ce nom." };
+    a.name = c.name; a.bank = c.bank; if (!a.fromStatements) a.kind = c.kind; a.user = true;
+    return {};
+  }
+  function closeAsset(data, id, date) {
+    const a = data.assets.find((x) => x.id === id); if (!a) return { error: "Compte introuvable." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return { error: "Choisis la date de clôture." };
+    a.closed = date; a.user = true;
+    return {};
+  }
+  function reopenAsset(data, id) { const a = data.assets.find((x) => x.id === id); if (a) delete a.closed; return {}; }
+  function deleteAsset(data, id) {
+    const a = data.assets.find((x) => x.id === id); if (!a) return { error: "Compte introuvable." };
+    if (assetUsed(data, id)) return { error: "Ce compte a un historique : clôture-le plutôt, pour garder ton patrimoine passé juste." };
+    data.assets = data.assets.filter((x) => x !== a);
+    if (DEFAULT_ASSETS.some((d) => d.id === id)) { data.removedAssets = data.removedAssets || []; if (!data.removedAssets.includes(id)) data.removedAssets.push(id); }
+    for (const k in data.rules) if (data.rules[k].cp === id) delete data.rules[k].cp;
+    return {};
+  }
+
   const api = {
+    assetUsed, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, ASSET_KINDS_USER,
     portfolio, importOrder, computePortfolio, setStartPosition, KNOWN_TICKERS,
     TYPES, TYPE_LABEL, BANKS, BANK_SHORT, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,
     DEFAULT_FAMILIES, DEFAULT_CATEGORIES, cats, fams, famOf, famInfo, catInfo, knownCat,

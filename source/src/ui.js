@@ -20,6 +20,7 @@ const ICONS = {
   doc: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h6M9 17h6", bank: "M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18", case: "M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18",
   dots: "M5 12h.01M12 12h.01M19 12h.01", question: "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 18h.01", in: "M12 3v13M6 10l6 6 6-6M4 21h16",
   tag: "M3 12V3h9l9 9-9 9zM7.5 7.5h.01", piggy: "M18 10a7 6 0 1 1-13.5 2H3v-3h1.8A7 6 0 0 1 18 10zM8 17l-1 3M15 17l1 3M14 8h.01M19 9l2-1", swap: "M4 8h15l-3-3M20 16H5l3 3",
+  plus: "M12 5v14M5 12h14", edit: "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4",
   chev: "M9 6l6 6-6 6", check: "M5 12.5l4.5 4.5L19 7", info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.6h.01",
 };
 const IBTN = `<button class="ibtn" type="button" data-info aria-label="Afficher l'explication" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.6h.01"/></svg></button>`;
@@ -557,7 +558,8 @@ function detailRow(r) {
   const t = r.t;
   const g = t.group ? C.groups[t.group] : null;
   const rule = data.rules[t.key] || {};
-  const assetsOpts = data.assets.filter((a) => !a.fromStatements).map((a) => ({ v: a.id, l: a.name }));
+  // un compte clôturé ne se propose plus, sauf pour les opérations d'avant sa clôture
+  const assetsOpts = data.assets.filter((a) => !a.fromStatements && (!a.closed || t.date <= a.closed || a.id === t.cp)).map((a) => ({ v: a.id, l: a.name + (a.bank && !a.name.includes(a.bank) ? " · " + a.bank : "") }));
   const cands = g ? [] : E.linkCandidates(data, t).slice(0, 25);
   const linkBlock = g ? `<div class="field"><span>Rapprochement</span>
       <div class="raw" style="font-family:var(--font)">${g.members.map((m) => `${esc(dFR(m.date))} · ${esc(m.label)} · <b class="num">${esc(signed(m.amount))}</b>`).join("<br>")}<br><b>${g.frais ? (g.settled ? "Régularisé : neutre dans tes comptes" : "Reste à rembourser " + esc(eur(g.net))) : "Reste à ta charge " + esc(eur(g.net)) + " (" + esc(g.cat) + ", " + esc(monFR(g.month).toLowerCase()) + ")"}</b></div>
@@ -569,7 +571,7 @@ function detailRow(r) {
   return `<tr class="detail" data-for="${t.id}"><td colspan="6"><div class="phcat"><label class="field">Catégorie<select data-k="cat">${catOpts(t.cat)}</select></label><label class="field">Type<select data-k="type">${optList(typeOpts, t.type)}</select></label></div><div class="detail-grid">
     <div class="field"><label class="field">Libellé affiché<input data-k="label" value="${esc(t.label)}"></label>
       <label class="field">Note<input data-k="note" value="${esc(t.note || "")}" placeholder="Ex. place de match remboursée par un ami"></label>
-      ${t.type === "epargne" ? `<label class="field">Vers quel placement ?<select data-k="cp"><option value="">— choisir —</option>${optList(assetsOpts, t.cp || "")}</select></label>` : ""}
+      ${t.type === "epargne" ? `<label class="field">Vers quel placement ?<select data-k="cp"><option value="">— choisir —</option>${optList(assetsOpts, t.cp || "")}<option value="__new">+ Nouveau compte…</option></select></label>` : ""}
       <label class="check" title="Les prochaines opérations de ce marchand arriveront « À classer », sans proposition automatique."><input type="checkbox" id="askRule"${rule.ask ? " checked" : ""}> Toujours me demander pour « ${esc(t.label.slice(0, 28))} »</label>
       ${t.type === "rembfrais" && !t.group ? `<label class="check"><input type="checkbox" id="horsChk"${t.hors ? " checked" : ""}> Frais d'avant le début du suivi (ne pas rapprocher)</label>` : ""}</div>
     <div class="field"><span>Texte de la banque · ${esc((data.subs[t.sub] || {}).label || "")}</span><div class="raw">${esc(t.raw)}</div>
@@ -607,6 +609,7 @@ function bindOpRows(body) {
     const id = dt.dataset.for, t = data.tx.find((x) => x.id === id);
     if (e.target.id === "askRule") { E.setAsk(data, t.key, e.target.checked, t.label); recompute(); markDirty(); toast(e.target.checked ? `Les prochaines opérations « ${t.label} » arriveront à classer, sans proposition.` : `Ardoise reprendra tes choix pour « ${t.label} ».`); refreshOps(); return; }
     if (e.target.id === "horsChk") { E.setTx(data, id, { hors: e.target.checked }, { learn: false }); after(e.target.checked ? "Noté : remboursement de frais antérieurs au suivi, neutre." : "Remis à rapprocher."); return; }
+    if (e.target.dataset.k === "cp" && e.target.value === "__new") { e.target.value = t0cp(id); return assetDialog(null, (aid) => applyEdit(id, { cp: aid })); }
     if (e.target.dataset.k) { const k = e.target.dataset.k; return applyEdit(id, { [k]: e.target.value || (k === "cp" ? null : "") }, k === "note"); }
     if (e.target.closest("#cands")) { ui.linkSel = new Set($$("#cands input:checked").map((i) => i.value)); updLinkSum(id); }
   });
@@ -634,6 +637,7 @@ function applyEdit(id, patch, quiet) {
   }
   refreshOps();
 }
+function t0cp(id) { return (data.tx.find((x) => x.id === id) || {}).cp || ""; }
 function after(msg) { recompute(); markDirty(); if (msg) toast(msg); render(); }
 
 /* ---------------------------------------------------------------- frais & remboursements */
@@ -686,12 +690,48 @@ function pickFrais(id) {
 }
 
 /* ---------------------------------------------------------------- patrimoine */
-const KIND_VAR = { courant: "--c1", epargne: "--c3", bourse: "--c7", crypto: "--c4", av: "--c5" };
+const KIND_VAR = { courant: "--c1", epargne: "--c3", bourse: "--c7", crypto: "--c4", av: "--c5", autre: "--c0" };
+const KIND_ICON = { courant: "bank", epargne: "piggy", bourse: "tag", crypto: "bolt", av: "doc", autre: "dots" };
+const KIND_LONG = { epargne: "Livret / épargne", bourse: "Bourse (PEA, compte-titres)", crypto: "Crypto", av: "Assurance vie", autre: "Autre" };
+/* ajouter ou modifier un compte du patrimoine ; clôture et suppression depuis la même fenêtre */
+function assetDialog(id, onCreated) {
+  const a = id ? data.assets.find((x) => x.id === id) : null, an = id ? C.assetNow.find((x) => x.id === id) || {} : {};
+  const banks = [...new Set([...Object.values(E.BANKS), ...data.assets.map((x) => x.bank)].filter(Boolean))].sort((x, y) => x.localeCompare(y, "fr"));
+  const today = todayISO();
+  const body = `<div class="acc-form">
+    <label class="field">Nom du compte<input id="aName" maxlength="60" value="${esc(a ? a.name : "")}" placeholder="Ex. Livret A Banque Populaire" autocomplete="off"></label>
+    <label class="field">Banque<input id="aBank" maxlength="40" list="aBanks" value="${esc(a ? a.bank : "")}" placeholder="Ex. Banque Populaire" autocomplete="off"><datalist id="aBanks">${banks.map((b) => `<option value="${esc(b)}">`).join("")}</datalist></label>
+    ${a && a.fromStatements ? `<div class="field"><span>Type</span><div class="muted">Compte courant · suivi par tes relevés</div></div>`
+      : `<label class="field">Type<select id="aKind">${E.ASSET_KINDS_USER.map((k) => `<option value="${k}"${(a ? a.kind : "epargne") === k ? " selected" : ""}>${esc(KIND_LONG[k])}</option>`).join("")}</select></label>`}
+    ${!a ? `<div class="acc-2"><label class="field">Valeur aujourd'hui <span class="muted">(facultatif)</span><input id="aVal" type="number" step="0.01" inputmode="decimal" placeholder="0,00"></label><label class="field">au<input id="aDate" type="date" value="${today}"></label></div>
+      <p class="sub" style="margin:2px 0 0">Un livret tout neuf : laisse vide, les virements que tu y fais rempliront sa valeur.</p>` : ""}
+    ${a ? (a.closed ? `<div class="acc-zone"><div class="eyebrow">Clôturé le ${esc(dFR(a.closed))}</div><p class="sub">Sa valeur est à 0 depuis cette date ; son historique reste dans la courbe.</p><button class="btn small" id="aReopen" type="button">Rouvrir le compte</button></div>`
+      : `<div class="acc-zone"><div class="eyebrow">Clôturer</div><p class="sub">Le compte passe à 0 à cette date et rejoint « Comptes clôturés ». Son historique est gardé.</p><div class="row"><input id="aClose" type="date" value="${today}" aria-label="Date de clôture"><button class="btn small" id="aCloseBtn" type="button">Clôturer</button></div>${a.fromStatements ? "" : `<p class="sub" style="margin-top:6px">Pense à classer le virement de fermeture « Épargne / placement » vers ce compte : les intérêts versés ce jour-là y compris, il ne restera rien.</p>`}</div>`) : ""}
+    ${a ? `<div class="acc-zone"><div class="eyebrow">Supprimer</div>${an.used ? `<p class="sub">Impossible : ce compte a un historique (valeurs saisies ou virements rattachés). Clôture-le plutôt.</p>` : `<p class="sub">Ce compte n'a jamais servi : il peut disparaître sans rien changer à tes chiffres.</p><button class="btn small danger" id="aDel" type="button">Supprimer ce compte</button>`}</div>` : ""}
+  </div>`;
+  const form = () => ({ name: $("#aName").value, bank: $("#aBank").value, kind: $("#aKind") ? $("#aKind").value : a && a.kind });
+  const done = (msg) => { $("#dlg").close(); after(msg); };
+  dialog(a ? `Compte « ${a.name} »` : "Ajouter un compte", body, [{ label: "Annuler" }, { label: a ? "Enregistrer" : "Ajouter", primary: true, fn: () => {
+    if (a) { const r = E.editAsset(data, id, form()); if (r.error) { toast(r.error); return true; } after("Compte modifié."); return; }
+    const vs = $("#aVal").value.trim(), v = vs === "" ? null : parseFloat(vs.replace(",", "."));
+    if (vs !== "" && !Number.isFinite(v)) { toast("Valeur incorrecte."); return true; }
+    const r = E.addAsset(data, { ...form(), value: v, date: $("#aDate").value }); if (r.error) { toast(r.error); return true; }
+    after("Compte ajouté."); if (onCreated) onCreated(r.id);
+  } }]);
+  if (!a) setTimeout(() => $("#aName").focus(), 30);
+  const cb = $("#aCloseBtn"); if (cb) cb.onclick = () => { const r = E.closeAsset(data, id, $("#aClose").value); if (r.error) return toast(r.error); done("Compte clôturé au " + dFR($("#aClose").value) + "."); };
+  const ro = $("#aReopen"); if (ro) ro.onclick = () => { E.reopenAsset(data, id); done("Compte rouvert."); };
+  const del = $("#aDel"); if (del) del.onclick = () => {
+    if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "Confirmer la suppression"; return; }
+    const r = E.deleteAsset(data, id); if (r.error) return toast(r.error); done("Compte supprimé.");
+  };
+}
 function renderPat(main) {
   const A = C.assetNow, total = A.reduce((s, a) => s + a.value, 0);
   const fam = {}; for (const a of A) fam[a.kind] = (fam[a.kind] || 0) + a.value;
   const first = C.daily[0], last = C.daily[C.daily.length - 1];
-  const kinds = Object.keys(E.ASSET_KIND_LABEL);
+  const kinds = Object.keys(E.ASSET_KIND_LABEL).filter((k) => (fam[k] || 0) > 0.004 || ["courant", "epargne", "bourse"].includes(k));
+  const live = A.filter((a) => !a.hidden && !a.closed), shut = A.filter((a) => a.closed);
   main.innerHTML = `
     ${subHead("Patrimoine")}
     <section class="panel pad">
@@ -706,13 +746,15 @@ function renderPat(main) {
       <div class="chart" id="patArea"></div>
     </section>
     <section class="panel pad" style="margin-top:14px">
-      <div class="chart-head"><div><div class="ttl"><h2>Mes actifs</h2>${IBTN}</div><div class="sub infotxt" hidden>Comment ça marche : les comptes courants suivent tes relevés. Pour un livret, saisis une valeur de départ (idéalement au ${esc(dFR(E.util.isoAdd(data.startDate, -1)))}) : chaque virement vers ou depuis ce livret s'y ajoute tout seul ; il suffit d'ajouter une valeur une fois par an, après le versement des intérêts. Pour le PEA, le compte-titres, l'assurance vie et la crypto, la valeur bouge avec les marchés : saisis la valeur affichée dans l'appli une fois par mois.</div></div></div>
+      <div class="chart-head"><div><div class="ttl"><h2>Mes comptes</h2>${IBTN}</div><div class="sub infotxt" hidden>Comment ça marche : les comptes courants suivent tes relevés. Pour un livret, saisis une valeur de départ (idéalement au ${esc(dFR(E.util.isoAdd(data.startDate, -1)))}) : chaque virement vers ou depuis ce livret s'y ajoute tout seul ; il suffit d'ajouter une valeur une fois par an, après le versement des intérêts. Pour le PEA, le compte-titres, l'assurance vie et la crypto, la valeur bouge avec les marchés : saisis la valeur affichée dans l'appli une fois par mois. Touche un compte pour le renommer, changer son type, le clôturer ou le supprimer.</div></div><button class="btn small primary" id="addAcc" type="button">${ic("plus")} Ajouter un compte</button></div>
       <div class="tablewrap"><table class="assets stack"><thead><tr><th>Actif</th><th>Établissement</th><th style="text-align:right">Valeur</th><th>Mettre à jour</th></tr></thead><tbody>
-      ${A.map((a) => `<tr><td><div class="opcell"><span class="av sm" style="--fc:var(${KIND_VAR[a.kind]})">${ic({ courant: "bank", epargne: "piggy", bourse: "tag", crypto: "bolt", av: "doc" }[a.kind])}</span><div><b>${esc(a.name)}</b><div class="sub">${a.fromStatements ? "Solde recalculé depuis tes relevés" : a.lastVal ? `Valeur saisie au ${esc(dFR(a.lastVal.date))} : ${esc(eur(a.lastVal.value))}${a.flowsSince ? ` · versements depuis ${esc(signed(a.flowsSince))}` : ""}` : a.flowsSince ? `Versements suivis ${esc(signed(a.flowsSince))} · valeur à saisir` : "Valeur à saisir"}</div></div></div></td>
+      ${live.map((a) => `<tr><td><div class="opcell"><span class="av sm" style="--fc:var(${KIND_VAR[a.kind]})">${ic(KIND_ICON[a.kind] || "dots")}</span><div><button class="accname" data-aedit="${a.id}" type="button" title="Modifier, clôturer ou supprimer">${esc(a.name)} ${ic("edit")}</button><div class="sub">${a.fromStatements ? "Solde recalculé depuis tes relevés" : a.lastVal ? `Valeur saisie au ${esc(dFR(a.lastVal.date))} : ${esc(eur(a.lastVal.value))}${a.flowsSince ? ` · versements depuis ${esc(signed(a.flowsSince))}` : ""}` : a.flowsSince ? `Versements suivis ${esc(signed(a.flowsSince))} · valeur à saisir` : "Valeur à saisir"}</div></div></div></td>
         <td class="soft">${esc(a.bank)}</td><td class="v">${esc(eur(a.value))}</td>
         <td>${a.fromStatements ? `<span class="muted">automatique</span>` : `<div class="row"><input type="number" step="0.01" inputmode="decimal" placeholder="Valeur" data-av="${a.id}" aria-label="Valeur de ${esc(a.name)}"><input type="date" value="${todayISO()}" data-ad="${a.id}" aria-label="Date"><button class="btn small" data-as="${a.id}" type="button">Enregistrer</button></div>`}</td></tr>`).join("")}
       </tbody></table></div>
+      ${live.length ? "" : `<p class="muted" style="margin:10px 0 0">Aucun compte pour l'instant : importe un relevé ou ajoute un compte.</p>`}
     </section>
+    ${shut.length ? `<section class="panel pad" style="margin-top:14px"><h2>Comptes clôturés</h2><div class="tablewrap"><table class="assets stack"><tbody>${shut.map((a) => `<tr><td><div class="opcell"><span class="av sm" style="--fc:var(--ink3)">${ic(KIND_ICON[a.kind] || "dots")}</span><div><button class="accname" data-aedit="${a.id}" type="button">${esc(a.name)} ${ic("edit")}</button><div class="sub">Clôturé le ${esc(dFR(a.closed))}</div></div></div></td><td class="soft">${esc(a.bank)}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
     ${data.valuations.length ? `<section class="panel pad" style="margin-top:14px"><h2>Historique des valorisations</h2><div class="tablewrap"><table class="assets stack"><tbody>${data.valuations.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((v) => `<tr><td>${esc(dFR(v.date))}</td><td>${esc((data.assets.find((a) => a.id === v.asset) || {}).name || v.asset)}</td><td class="v">${esc(eur(v.value))}</td><td><button class="btn ghost small" data-vdel="${esc(v.asset + "|" + v.date)}" type="button">Supprimer</button></td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
   $$("[data-as]").forEach((b) => (b.onclick = () => {
     const id = b.dataset.as, v = parseFloat(String($(`[data-av="${id}"]`).value).replace(",", ".")), d = $(`[data-ad="${id}"]`).value;
@@ -722,11 +764,13 @@ function renderPat(main) {
     after("Valeur enregistrée.");
   }));
   $$("[data-vdel]").forEach((b) => (b.onclick = () => { const [a, d] = b.dataset.vdel.split("|"); data.valuations = data.valuations.filter((x) => !(x.asset === a && x.date === d)); after("Valorisation supprimée."); }));
+  $$("[data-aedit]").forEach((b) => (b.onclick = () => assetDialog(b.dataset.aedit)));
+  $("#addAcc").onclick = () => assetDialog(null);
   drawPatArea();
 }
 function drawPatArea() {
   const box = $("#patArea"); if (!box) return; box.innerHTML = "";
-  const pts = C.daily, kinds = ["courant", "epargne", "av", "bourse", "crypto"];
+  const pts = C.daily, kinds = ["courant", "epargne", "av", "bourse", "crypto", "autre"];
   const val = (p, k) => (k === "courant" ? p.treso : Math.max(0, p[k] || 0));
   const W = Math.max(320, box.clientWidth || 900), H = 240, L = 54, R = 12, T = 10, B = 26;
   const ticks = niceTicks(0, Math.max(1, ...pts.map((p) => kinds.reduce((s, k) => s + Math.max(0, val(p, k)), 0))), 4);

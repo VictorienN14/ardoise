@@ -85,6 +85,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn{appearance:none;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 12px;cursor:pointer;font-weight:500;font-size:13px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 .btn:hover{border-color:var(--accent)}
 .btn.primary{background:var(--pri);color:var(--pri-ink);border-color:var(--pri);font-weight:600}
+.btn.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+.btn .ic{width:14px;height:14px;vertical-align:-2px}
+.accname{all:unset;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:5px;max-width:100%;overflow-wrap:anywhere}
+.accname .ic{width:13px;height:13px;color:var(--ink3);flex:none}
+.accname:hover,.accname:focus-visible{color:var(--pri)}.accname:focus-visible{outline:2px solid var(--pri);outline-offset:2px;border-radius:3px}
+.acc-form{display:flex;flex-direction:column;gap:10px;min-width:min(380px,100%)}
+.acc-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.acc-zone{border-top:1px solid var(--line);padding-top:10px;margin-top:2px}.acc-zone .sub{margin:2px 0 8px}
+.acc-zone .row input{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 8px;color:var(--ink);font-size:13px}
 .btn.primary:hover{opacity:.9}
 .btn.ghost{background:transparent;border-color:transparent;color:var(--accent);padding:5px 8px}
 .btn.ghost:hover{background:var(--accent-soft)}
