@@ -1398,6 +1398,43 @@
     return { months: months.map((m) => M[m]), rows, groups, daily, assetNow, checks, start, end, perSub, banks };
   }
 
+  /* ---------------------------------------------------------------- changer la date de début du suivi */
+  // Plus tard : les opérations d'avant sont mises de côté (rien n'est effacé) et le solde de départ est recalculé.
+  // Plus tôt : ce qui avait été mis de côté revient ; pour la période nouvelle, il faut importer les relevés.
+  function changeStart(data, ns) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ns || "")) return { error: "Date incorrecte." };
+    const os = data.startDate; if (ns === os) return { same: true };
+    const dayBefore = isoAdd(ns, -1);
+    data.txArchive = data.txArchive || []; data.cpArchive = data.cpArchive || [];
+    const allTx = [...data.tx, ...data.txArchive];
+    const solde = (sub, from, to) => { let v = from.solde; for (const t of allTx) if (t.sub === sub && t.date > from.date && t.date <= to) v += t.amount; return r2(v); };
+    let restored = 0, archived = 0, missing = [];
+    for (const [id, sub] of Object.entries(data.subs)) {
+      const known = [...(sub.anchorHist || []), ...(sub.anchor ? [sub.anchor] : [])];
+      const prior = known.filter((a) => a.date <= dayBefore).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+      if (prior) {
+        const na = prior.date === dayBefore ? prior : { date: dayBefore, solde: solde(id, prior, dayBefore), from: "recalculé depuis le " + prior.date };
+        if (sub.anchor && sub.anchor !== na && !(sub.anchorHist || []).includes(sub.anchor)) (sub.anchorHist = sub.anchorHist || []).push(sub.anchor);
+        sub.anchor = na;
+      } else if (known.length) {
+        if (allTx.some((t) => t.sub === id)) missing.push(sub.label || id); // rien de connu avant : relevés à importer
+      }
+    }
+    if (ns > os) {
+      const keep = [];
+      for (const t of data.tx) (t.date < ns ? data.txArchive : keep).push(t);
+      archived = data.tx.length - keep.length; data.tx = keep;
+      const kc = []; for (const c of data.checkpoints) (c.date < ns ? data.cpArchive : kc).push(c); data.checkpoints = kc;
+    } else {
+      const back = data.txArchive.filter((t) => t.date >= ns); restored = back.length;
+      data.txArchive = data.txArchive.filter((t) => t.date < ns); data.tx.push(...back);
+      data.tx.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      data.checkpoints.push(...data.cpArchive.filter((c) => c.date >= ns)); data.cpArchive = data.cpArchive.filter((c) => c.date < ns);
+    }
+    data.startDate = ns; data.settings = { ...(data.settings || {}), startSet: true };
+    return { from: os, to: ns, archived, restored, missing };
+  }
+
   /* ---------------------------------------------------------------- comptes du patrimoine */
   function assetUsed(data, id) {
     return data.valuations.some((v) => v.asset === id) || data.tx.some((t) => t.cp === id || t.asset === id) || Object.values(data.subs).some((s) => s.asset === id);
@@ -1440,7 +1477,7 @@
   }
 
   const api = {
-    assetUsed, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, ASSET_KINDS_USER,
+    changeStart, assetUsed, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, ASSET_KINDS_USER,
     portfolio, importOrder, computePortfolio, setStartPosition, KNOWN_TICKERS,
     TYPES, TYPE_LABEL, BANKS, BANK_SHORT, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,
     DEFAULT_FAMILIES, DEFAULT_CATEGORIES, cats, fams, famOf, famInfo, catInfo, knownCat,

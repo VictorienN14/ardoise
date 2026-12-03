@@ -818,6 +818,22 @@ function styleDialog(kind, name, isNew) {
   $$("#dlg [data-sw]").forEach((b) => (b.onclick = () => { slot = +b.dataset.sw; $$("#dlg [data-sw]").forEach((x) => x.classList.toggle("on", x === b)); $$("#dlg .icb").forEach((x) => x.style.setProperty("--fc", `var(--c${slot})`)); prev(); }));
   $$("#dlg [data-icb]").forEach((b) => (b.onclick = () => { icon = b.dataset.icb; $$("#dlg [data-icb]").forEach((x) => x.classList.toggle("on", x === b)); prev(); }));
 }
+/* changer la date de début du suivi */
+function startDateDialog() {
+  const cur = data.startDate;
+  dialog("Début du suivi", `<label class="field">Nouvelle date de début<input id="nsDate" type="date" min="2000-01-01" max="${todayISO()}" value="${cur}"></label>
+    <p class="sub" style="margin:8px 0 0"><b>Plus tôt :</b> importe ensuite les relevés de la période ajoutée ; les opérations déjà connues ne sont pas reprises en double.</p>
+    <p class="sub" style="margin:6px 0 0"><b>Plus tard :</b> rien n'est effacé. Les opérations d'avant sont mises de côté et le solde de départ est recalculé ; reviens à une date plus ancienne pour les retrouver.</p>`,
+  [{ label: "Annuler" }, { label: "Changer", primary: true, fn: () => {
+    const r = E.changeStart(data, $("#nsDate").value);
+    if (r.error) { toast(r.error); return true; }
+    if (r.same) return;
+    ui.period = "all";
+    after(r.to < r.from
+      ? (r.missing.length ? `Suivi depuis le ${dFR(r.to)}. Importe maintenant tes relevés à partir de cette date (${r.missing.join(", ")}).` : `Suivi depuis le ${dFR(r.to)}.`)
+      : `Suivi depuis le ${dFR(r.to)} : ${r.archived} opération${r.archived > 1 ? "s" : ""} mise${r.archived > 1 ? "s" : ""} de côté.`);
+  } }]);
+}
 function renderSet(main) {
   const subs = Object.entries(data.subs);
   const rules = Object.entries(data.rules).sort((a, b) => (a[1].example || "").localeCompare(b[1].example || "", "fr"));
@@ -833,7 +849,7 @@ function renderSet(main) {
           <dt>Fichier de données</dt><dd>${DATA_FILE}</dd>
           ${store.mode === "gh" ? `<dt>Sur ce téléphone ou ce PC</dt><dd>Jeton GitHub enregistré sur cet appareil uniquement</dd>` : `<dt>Excel</dt><dd>${XLSX_FILE} <span class="muted">· régénéré à chaque enregistrement</span></dd>`}
           <dt>Dernière modification</dt><dd>${esc(new Date(data.updatedAt).toLocaleString("fr-FR"))}</dd>
-          <dt>Début du suivi</dt><dd>${esc(dFR(data.startDate))}</dd>
+          <dt>Début du suivi</dt><dd>${esc(dFR(data.startDate))} <button class="btn ghost small" id="startChg" type="button">Modifier</button></dd>
         </dl>
         <div class="row" style="margin-top:14px">
           ${store.mode === "gh" ? `<button class="btn small" id="ghRe" type="button">Changer de jeton</button><button class="btn small" id="ghOut" type="button">Se déconnecter sur cet appareil</button>` : `<button class="btn small primary" id="ghTo" type="button">Synchroniser avec GitHub (PC + téléphone)</button>`}
@@ -875,6 +891,7 @@ function renderSet(main) {
       <div class="tablewrap"><table class="checks imps"><tbody>${data.imports.slice().reverse().map((i) => { const n = data.tx.filter((t) => t.src === i.id), nc = n.filter((t) => !t.ok).length; return `<tr><td class="num">${esc(new Date(i.at).toLocaleDateString("fr-FR"))}</td><td>${esc(i.file)}<div class="sub">${esc(i.subLabel || (data.subs[i.sub] || {}).label || "")}${i.period ? " · " + esc(dFR(i.period.from) + " → " + dFR(i.period.to)) : ""}</div></td><td class="r">${i.added} nouvelle${i.added > 1 ? "s" : ""} · ${i.dup} doublon${i.dup > 1 ? "s" : ""}${nc ? ` · <span class="neg">${nc} à vérifier</span>` : n.length ? ` · <span class="pos">vérifiées</span>` : ""}</td><td class="r">${n.length ? `<button class="btn ghost small" data-src="${i.id}" type="button">Voir</button>` : ""}</td></tr>`; }).join("") || `<tr><td class="muted">Aucun.</td></tr>`}</tbody></table></div></section>`;
   bindSecurityPanel();
   const gr = $("#ghRe"); if (gr) gr.onclick = () => ghDialog();
+  const sc = $("#startChg"); if (sc) sc.onclick = startDateDialog;
   const go_ = $("#ghOut"); if (go_) go_.onclick = ghLogout;
   const gt = $("#ghTo"); if (gt) gt.onclick = () => ghDialog();
   const ax = $("#autoX"); if (ax) ax.onchange = () => { store.autoXlsx = ax.checked; try { localStorage.setItem("ardoise-autox", ax.checked ? "1" : "0"); } catch {} };
