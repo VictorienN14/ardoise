@@ -592,8 +592,8 @@ svg.scrub .hit{cursor:crosshair}
     <div class="top-row">
       <button class="brand" id="brandBtn" type="button" title="Vue d'ensemble"><svg viewBox="0 0 100 100" aria-hidden="true"><rect x="1.5" y="1.5" width="97" height="97" rx="23" fill="#17245E" stroke="#FFFFFF" stroke-opacity=".22" stroke-width="3"/><g transform="translate(9 7) scale(.82)"><path d="M27 14 L41 27 Q50 23 59 27 L73 14 L74 38 Q81 52 77 68 Q72 85 50 91 Q28 85 23 68 Q19 52 26 38 Z" fill="#F6F1E6"/><path d="M27 31 Q38 30 50 41 Q62 30 73 31 Q74 46 63 54 Q56 59 50 52 Q44 59 37 54 Q26 46 27 31 Z" fill="#17245E"/><path d="M28 31 Q39 30 50 41 Q61 30 72 31" fill="none" stroke="#9AA8E8" stroke-width="2.6" stroke-linejoin="round"/><circle cx="39.5" cy="43" r="6.2" fill="#F6F1E6"/><circle cx="60.5" cy="43" r="6.2" fill="#F6F1E6"/><circle cx="39.5" cy="43" r="8.6" fill="none" stroke="#9AA8E8" stroke-width="1.4"/><circle cx="60.5" cy="43" r="8.6" fill="none" stroke="#9AA8E8" stroke-width="1.4"/><path d="M50 47 L46.5 52.5 L50 59 L53.5 52.5 Z" fill="#9AA8E8"/><g fill="none" stroke="#17245E" stroke-width="1.5" stroke-linecap="round" opacity=".6"><path d="M39 66 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0"/><path d="M35.5 73 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0 q3.5 3 7 0"/><path d="M42.5 80 q3.5 3 7 0 q3.5 3 7 0"/></g><path d="M25 50 Q22 66 33 80 M75 50 Q78 66 67 80" fill="none" stroke="#9AA8E8" stroke-width="1.8" stroke-linecap="round" opacity=".9"/></g></svg>Ardoise<small id="since" hidden></small></button>
       <span class="sp"></span>
-      <button class="hbtn" id="importBtn" type="button" title="Importer des relevés (PDF, CSV, avis d'opéré)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Importer</span></button>
-      <button class="hbtn pri" id="exportBtn" type="button" title="Exporter en Excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Excel</span></button>
+      <button class="hbtn" id="importBtn" type="button" hidden title="Importer des relevés (PDF, CSV, avis d'opéré)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Importer</span></button>
+      <button class="hbtn pri" id="exportBtn" type="button" hidden title="Exporter en Excel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Excel</span></button>
       <button class="acctbtn" id="storeChip" type="button" title="Mon compte et réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg><i></i><span class="vh" id="storeTxt">Aucun dossier</span></button>
     </div>
     <nav class="tabs" id="tabs" hidden>
@@ -4166,14 +4166,15 @@ function askRecovery(then) {
 
 /* ---------------------------------------------------------------- démarrage */
 async function boot() {
-  if (SEC.hasPin() && !SEC.mem) { renderLock(); return; }
-  try { store.autoXlsx = localStorage.getItem("ardoise-autox") !== "0"; } catch {}
-  // application installable (PC et téléphone) quand la page est hébergée
+  // application installable (PC et téléphone) quand la page est hébergée — avant le verrou, pour que
+  // l'installation depuis l'écran verrouillé reçoive bien les icônes
   if (location.protocol === "https:" && !boot.done) {
     boot.done = true;
     for (const [rel, href] of [["manifest", "manifest.webmanifest"], ["apple-touch-icon", "apple-touch-icon.png"]]) { const l = document.createElement("link"); l.rel = rel; l.href = href; document.head.appendChild(l); }
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
+  if (SEC.hasPin() && !SEC.mem) { renderLock(); return; }
+  try { store.autoXlsx = localStorage.getItem("ardoise-autox") !== "0"; } catch {}
   const gh = GH.cfg();
   if (gh.token) {
     try { const ok = await GH.connect(gh, false); if (ok) return; } catch (e) {

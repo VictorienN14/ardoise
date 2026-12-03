@@ -1,13 +1,14 @@
 /* ---------------------------------------------------------------- démarrage */
 async function boot() {
-  if (SEC.hasPin() && !SEC.mem) { renderLock(); return; }
-  try { store.autoXlsx = localStorage.getItem("ardoise-autox") !== "0"; } catch {}
-  // application installable (PC et téléphone) quand la page est hébergée
+  // application installable (PC et téléphone) quand la page est hébergée — avant le verrou, pour que
+  // l'installation depuis l'écran verrouillé reçoive bien les icônes
   if (location.protocol === "https:" && !boot.done) {
     boot.done = true;
     for (const [rel, href] of [["manifest", "manifest.webmanifest"], ["apple-touch-icon", "apple-touch-icon.png"]]) { const l = document.createElement("link"); l.rel = rel; l.href = href; document.head.appendChild(l); }
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   }
+  if (SEC.hasPin() && !SEC.mem) { renderLock(); return; }
+  try { store.autoXlsx = localStorage.getItem("ardoise-autox") !== "0"; } catch {}
   const gh = GH.cfg();
   if (gh.token) {
     try { const ok = await GH.connect(gh, false); if (ok) return; } catch (e) {
