@@ -61,7 +61,9 @@ function go(v, noHist) {
 try { history.replaceState({ v: ui.view }, ""); } catch {}
 window.addEventListener("popstate", (e) => { if (!data || (typeof SEC !== "undefined" && SEC.hasPin() && !SEC.mem)) return; ui.depth = Math.max(0, (ui.depth || 0) - 1); go((e.state && e.state.v) || "dash", true); });
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) go(b.dataset.v); });
-$("#storeChip").onclick = $("#brandBtn").onclick = () => { if (data) go("set"); else render(); };
+$("#storeChip").onclick = () => { if (data) go("set"); else render(); };
+/* logo et nom : retour à l'accueil, tout en haut */
+$("#brandBtn").onclick = () => { if (!data) return render(); ui.period = ui.period || "all"; if (ui.view !== "dash") go("dash"); else window.scrollTo({ top: 0, behavior: "smooth" }); };
 /* en-tête des sous-pages : retour vers la page parente */
 function subHead(title, sub) {
   const back = { syn: ["dash", "Vue d'ensemble"], pat: ["dash", "Vue d'ensemble"], set: ["dash", ui.depth ? "Retour" : "Vue d'ensemble"] }[ui.view];
@@ -187,7 +189,7 @@ function renderDash(main) {
       <section class="panel pad">
         <div class="chart-head"><div><h2>Trésorerie et patrimoine</h2><div class="sub">Solde jour par jour, recalculé depuis tes opérations</div></div>
           <div class="seg" id="rangeSeg">${[["1m", "1 mois"], ["3m", "3 mois"], ["all", "Tout"]].map(([k, l]) => `<button type="button" data-r="${k}" class="${ui.range === k ? "on" : ""}">${l}</button>`).join("")}</div></div>
-        <div class="legend"><span><i style="background:var(--s-pat)"></i>Patrimoine</span><span><i style="background:var(--s-rev)"></i>Trésorerie (SG + Revolut)</span></div>
+        <div class="legend"><span><i style="background:var(--s-pat)"></i>Patrimoine</span><span><i style="background:var(--s-rev)"></i>Trésorerie (${esc(C.banks.map((b) => b.short).join(" + ") || "comptes courants")})</span></div>
         <div class="chart" id="lineChart"></div>
       </section>
       <section class="panel pad">
@@ -424,7 +426,7 @@ function renderSyn(main) {
 }
 
 /* ---------------------------------------------------------------- opérations */
-const accShort = (t) => (t.asset === "sg" ? "SG" : t.asset === "revolut" ? "Revolut" : t.asset);
+const accShort = (t) => E.BANK_SHORT[t.asset] || t.asset;
 function rowStatus(r) {
   const t = r.t;
   if (t.type === "interne") return `<span class="tag link">entre mes comptes</span>`;
@@ -491,7 +493,7 @@ function renderOps(main) {
       <button class="btn small ftoggle${nF ? " on" : ""}" id="fToggle" type="button" aria-expanded="${!!ui.fOpen}">Filtres${nF ? " · " + nF : ""}</button>
       <div class="fsel${ui.fOpen ? " open" : ""}" id="fsel"><select id="fs" aria-label="Statut">${optList([{ v: "", l: "Toutes" }, { v: "check", l: "À vérifier" }, { v: "ok", l: "Vérifiées" }, { v: "toclass", l: "À classer" }], f.status)}</select>
       <select id="fm" aria-label="Mois"><option value="">Tous les mois</option>${C.months.map((m) => `<option value="${m.month}"${f.month === m.month ? " selected" : ""}>${esc(monFR(m.month))}</option>`).join("")}</select>
-      <select id="fa" aria-label="Compte"><option value="">Tous les comptes</option><option value="sg"${f.acct === "sg" ? " selected" : ""}>Société Générale</option><option value="revolut"${f.acct === "revolut" ? " selected" : ""}>Revolut</option></select>
+      <select id="fa" aria-label="Compte"><option value="">Tous les comptes</option>${C.banks.map((b) => `<option value="${esc(b.id)}"${f.acct === b.id ? " selected" : ""}>${esc(b.name)}</option>`).join("")}</select>
       <select id="ft" aria-label="Type"><option value="">Tous les types</option>${optList(typeOpts, f.type)}</select>
       <select id="fc" aria-label="Catégorie">${catOpts(f.cat, "Toutes les catégories")}</select></div>
       ${f.fam ? `<button class="chip on" id="clrFam" type="button">${esc(f.fam)} ✕</button>` : ""}

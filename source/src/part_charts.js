@@ -50,7 +50,7 @@ function drawLine() {
     tip.innerHTML = `<div class="d">${esc(new Date(p.date + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "long" }))}</div>
       <div class="l"><b>${esc(eur(p.patrimoine))}</b><span><i style="background:var(--s-pat)"></i>Patrimoine</span></div>
       <div class="l"><b>${esc(eur(p.treso))}</b><span><i style="background:var(--s-rev)"></i>Trésorerie</span></div>
-      <div class="l" style="margin-top:4px"><span class="muted">SG ${esc(eur0(p.sg))} · Revolut ${esc(eur0(p.revolut))}</span></div>
+      <div class="l" style="margin-top:4px"><span class="muted">${C.banks.map((b) => esc(b.short) + " " + esc(eur0(p[b.id] || 0))).join(" · ")}</span></div>
       ${dayTx.length ? `<div class="l"><span class="muted">${dayTx.length} opération${dayTx.length > 1 ? "s" : ""} ce jour</span></div>` : ""}`;
     tip.hidden = false;
     const bw = box.clientWidth, px = (x / W) * bw;

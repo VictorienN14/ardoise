@@ -307,10 +307,15 @@ async function pdfPages(file) {
   for (let p = 1; p <= doc.numPages; p++) { const pg = await doc.getPage(p); const tc = await pg.getTextContent(); pages.push(tc.items.map((i) => ({ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width }))); }
   return pages;
 }
+// certaines banques exportent leurs CSV en Windows-1252 : on retombe dessus si le fichier n'est pas en UTF-8
+async function csvText(f) {
+  const buf = await f.arrayBuffer();
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { return new TextDecoder("windows-1252").decode(buf); }
+}
 async function importFiles(files) {
   if (!data) { toast("Choisis d'abord ton dossier de données."); return; }
   const list = [...files].filter((f) => /\.(pdf|csv)$/i.test(f.name));
-  if (!list.length) { toast("Dépose des relevés PDF (SG, Revolut) ou un export CSV Revolut."); return; }
+  if (!list.length) { toast("Dépose des relevés PDF ou des exports CSV de ta banque."); return; }
   if (store.mode === "fs" && store.dir) { try { await writeFile(BACKUP_FILE, JSON.stringify(data)); } catch {} }
   const reports = [];
   // CSV d'abord (soldes ligne à ligne), puis PDF par ordre de date
@@ -318,7 +323,7 @@ async function importFiles(files) {
   const parsedList = [];
   for (const f of list) {
     try {
-      const parsed = /\.csv$/i.test(f.name) ? E.parseRevolutCsv(await f.text()) : E.parsePdfPages(await pdfPages(f));
+      const parsed = /\.csv$/i.test(f.name) ? E.parseCsv(await csvText(f)) : E.parsePdfPages(await pdfPages(f));
       parsedList.push({ f, parsed });
     } catch (e) { reports.push({ file: f.name, error: "Lecture impossible (" + e.message + ")." }); }
   }

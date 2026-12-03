@@ -41,7 +41,7 @@
     ["Streaming & divertissement", "Abonnements", "play"], ["Logiciels & services en ligne", "Abonnements", "cloud"],
     ["Sport", "Sport", "run"],
     ["Vêtements & accessoires", "Shopping", "shirt"], ["Shopping divers", "Shopping", "bag"],
-    ["Cadeaux & dons", "Autres dépenses", "gift"], ["Impôts & taxes", "Autres dépenses", "doc"], ["Frais bancaires", "Autres dépenses", "bank"],
+    ["Cadeaux & dons", "Autres dépenses", "gift"], ["Impôts & taxes", "Autres dépenses", "doc"], ["Frais bancaires", "Autres dépenses", "bank"], ["Crédits & emprunts", "Autres dépenses", "bank"],
     ["Frais pro", "Autres dépenses", "case"], ["Divers", "Autres dépenses", "dots"], [UNCLASSED, "Autres dépenses", "question"],
     ["Salaire", "Revenus", "in"], ["Allocations", "Revenus", "in"], ["Ventes", "Revenus", "tag"], ["Revenus divers", "Revenus", "in"],
     ["Épargne & placements", "Mouvements", "piggy"], ["Virement interne", "Mouvements", "swap"],
@@ -64,6 +64,9 @@
     { id: "crypto", name: "Revolut — crypto", kind: "crypto", bank: "Revolut" },
     { id: "assurance-vie", name: "Assurance vie", kind: "av", bank: "" },
   ];
+  // banques dont Ardoise lit les relevés : nom complet et nom court
+  const BANKS = { sg: "Société Générale", revolut: "Revolut", boursobank: "BoursoBank", ca: "Crédit Agricole", bpce: "Banque Populaire" };
+  const BANK_SHORT = { sg: "SG", revolut: "Revolut", boursobank: "Bourso", ca: "CA", bpce: "BP" };
   const ASSET_KIND_LABEL = { courant: "Trésorerie", epargne: "Livrets", bourse: "Bourse", crypto: "Crypto", av: "Assurance vie" };
 
   function emptyData(startDate) {
@@ -250,6 +253,9 @@
   function detectPdfKind(fullText) {
     const t = fullText.replace(/\s+/g, " ");
     if (/OPERATION DE BOURSE/i.test(t) && /(boursobank|boursorama)/i.test(t)) return "bourse";
+    if (/(BOURSORAMA BANQUE|BoursoBank)/i.test(t) && /(Extrait de votre compte|MOUVEMENTS EN EUR)/i.test(t)) return "boursobank";
+    if (/CR[ÉE]DIT AGRICOLE/i.test(t) && /RELEV[ÉE] DE COMPTES/i.test(t)) return "ca";
+    if (/Liste des op[ée]rations du compte entre le/i.test(t)) return "bpce";
     if (/Revolut/i.test(t) && /(Relev[ée] EUR|EUR Statement|Transactions du compte|Account transactions)/i.test(t)) return "revolut";
     if (/Soci[ée]t[ée] ?G[ée]n[ée]rale/i.test(t) && /RELEV/i.test(t)) return "sg";
     return null;
@@ -539,13 +545,236 @@
     touch(data);
   }
 
+
+  // ---------- outils communs aux relevés en colonnes (Débit / Crédit) ----------
+  const COL_NUM = /^-?\d{1,3}(?:[ .  ]\d{3})*,\d{2}(?:\s?(?:EUR|€|¤))?$/;
+  const isNum = (s) => COL_NUM.test(String(s).trim());
+  const numOf = (s) => frNum(String(s).replace(/EUR|€|¤/g, ""));
+  const GLYPH = /^[¨þýÿ□■✓✔]$/;
+  // montant de la ligne et son côté, d'après la colonne la plus proche
+  function amountOn(ln, colDeb, colCre) {
+    let amt = null, side = null;
+    for (const w of ln) {
+      const t = w.str.trim();
+      if (!isNum(t)) continue;
+      const c = w.x + (w.w || 0) / 2;
+      amt = Math.abs(numOf(t));
+      side = Math.abs(c - colDeb) < Math.abs(c - colCre) ? "D" : "C";
+      if (/^-/.test(t)) side = "D";
+    }
+    return amt == null ? null : { amt, side, signed: side === "D" ? -amt : amt };
+  }
+  function headerCols(ln) {
+    const deb = ln.find((w) => /^D[ée]bit$/i.test(w.str.trim()));
+    const cre = ln.find((w) => /^Cr[ée]dit$/i.test(w.str.trim()));
+    return deb && cre ? { deb: deb.x + (deb.w || 0) / 2, cre: cre.x + (cre.w || 0) / 2 } : null;
+  }
+  function finishCols(out) {
+    for (const t of out.txs) {
+      t.raw = t.lines.filter(Boolean).join(" · ");
+      t.dir = t.amount < 0 ? "out" : "in";
+      delete t.lines;
+    }
+    if (out.opening && out.closing) {
+      const sum = out.txs.reduce((a, t) => a + t.amount, 0);
+      out.check = { ok: Math.abs(r2(out.opening.solde + sum) - out.closing.solde) < 0.005, computed: r2(out.opening.solde + sum), printed: out.closing.solde };
+    }
+    if (!out.period && out.txs.length) { const ds = out.txs.map((t) => t.date).sort(); out.period = { from: ds[0], to: ds[ds.length - 1] }; }
+    return out;
+  }
+  // type d'opération et contrepartie à partir d'un libellé bancaire français
+  function splitLabel(label) {
+    let s = label.replace(/\s+/g, " ").trim(), op = "";
+    if (/^(CARTE|CB|PAIEMENT (PAR )?CARTE|ACHAT CB)\b/i.test(s)) { op = "carte"; s = s.replace(/^(CARTE|CB|PAIEMENT (PAR )?CARTE|ACHAT CB)\s*(X?\d{4}\s+)?(\d{2}\/\d{2}(\/\d{2,4})?\s+)?/i, ""); s = s.replace(/\s*CB\*\d+.*$/i, "").replace(/^\d{2}\s+(?=[A-Z])/, ""); }
+    else if (/^(VIR|VIREMENT)\b/i.test(s)) { op = "vir"; s = s.replace(/^(VIR(EMENT)?)(\s+(SEPA|INST(ANTANE)?|PERMANENT|RECU|EMIS))*\s*(DE|VERS|A|À|POUR)?\s+/i, "").replace(/^(M|MME|MLLE|MR)\.?\s+/i, ""); }
+    else if (/^(PRLV|PRELEVEMENT|PRÉLÈVEMENT)\b/i.test(s)) { op = "prlv"; s = s.replace(/^(PRLV|PR[ÉE]L[ÈE]VEMENT)(\s+SEPA)?\s+/i, ""); }
+    else if (/^(ECH(EANCE)?\.?\s+PR[ÊE]T|REMBOURSEMENT PR[ÊE]T)/i.test(s)) op = "pret";
+    else if (/^(RETRAIT|DAB)\b/i.test(s)) op = "retrait";
+    return { op, party: s.replace(/\s+-\s+.*$/, "").trim() };
+  }
+
+  // ---------- BoursoBank : relevé de compte courant ----------
+  function parseBoursoCC(pages) {
+    const out = { kind: "boursobank", txs: [], markers: [], opening: null, closing: null, period: null, account: null, warnings: [] };
+    let cols = { deb: 460, cre: 525 }, inTable = false, cur = null;
+    const push = () => { if (cur) { out.txs.push(cur); cur = null; } };
+    for (const pg of pages) {
+      for (const ln of groupLines(pg)) {
+        const txt = lineText(ln), sq = txt.replace(/\s/g, "");
+        const hc = headerCols(ln); if (hc) { cols = hc; inTable = true; push(); continue; }
+        let m;
+        if (!out.period && (m = sq.match(/du(\d{2}\/\d{2}\/\d{4})au(\d{2}\/\d{2}\/\d{4})/))) out.period = { from: dmy(m[1]), to: dmy(m[2]) };
+        if (!out.holder && (m = txt.match(/^(?:M|MR|MME|MLLE)\.?\s+([A-ZÀ-Ü][A-ZÀ-Ü'\-]+(?:\s+[A-ZÀ-Ü][A-ZÀ-Ü'\-]+)+)$/))) out.holder = m[1];
+        if ((m = sq.match(/SOLDEAU:?(\d{2}\/\d{2}\/\d{4})/i))) { const a = amountOn(ln, cols.deb, cols.cre); if (a && !out.opening) out.opening = { date: dmy(m[1]), solde: a.signed }; push(); continue; }
+        if (/Nouveausolde/i.test(sq)) { const a = amountOn(ln, cols.deb, cols.cre); push(); if (a) out.closing = { date: out.period ? out.period.to : null, solde: a.signed }; inTable = false; continue; }
+        if (/^(A r[ée]ception|A d[ée]faut|\*|Boursorama|Service Client|Adresse du m|Mod\.|Montant frais)/i.test(txt)) { push(); inTable = false; continue; }
+        if (!inTable) continue;
+        const d0 = ln[0] && SG_DATE.test(ln[0].str.trim()) && ln[0].x < 90;
+        const a = amountOn(ln, cols.deb, cols.cre);
+        if (d0 && a) {
+          push();
+          const vd = ln.slice(1).find((w) => SG_DATE.test(w.str.trim()));
+          const label = ln.slice(1).filter((w) => w !== vd && !isNum(w.str)).map((w) => w.str.trim()).join(" ");
+          cur = { date: dmy(ln[0].str.trim()), vdate: vd ? dmy(vd.str.trim()) : dmy(ln[0].str.trim()), amount: a.signed, lines: [label], label };
+          continue;
+        }
+        if (cur && txt.length > 1 && cur.lines.length < 6) cur.lines.push(txt);
+      }
+    }
+    push();
+    for (const t of out.txs) { const sp = splitLabel(t.label); t.op = sp.op; t.party = titleCase(sp.party); t.ref = ((t.lines.join(" ").match(/R[ée]f\s?:\s?([A-Za-z0-9]{8,})/) || [])[1]) || ""; delete t.label; }
+    if (out.closing && !out.closing.date && out.txs.length) out.closing.date = out.txs[out.txs.length - 1].date;
+    out.sub = "boursobank:courant"; out.subLabel = "BoursoBank · compte courant"; out.asset = "boursobank"; out.bank = "BoursoBank";
+    return finishCols(out);
+  }
+
+  // ---------- Crédit Agricole : relevé de comptes mensuel ----------
+  const MOIS_FR = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12 };
+  function parseCA(pages) {
+    const out = { kind: "ca", txs: [], markers: [], opening: null, closing: null, period: null, account: null, warnings: [] };
+    let cols = { deb: 445, cre: 525 }, inTable = false, cur = null, done = false, endY = null, endM = null;
+    const push = () => { if (cur) { out.txs.push(cur); cur = null; } };
+    const toIso = (dm) => { const [d, m] = dm.split(".").map(Number); const y = endM && m > endM ? endY - 1 : endY; return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`; };
+    for (const pg of pages) {
+      for (const ln0 of groupLines(pg)) {
+        const ln = ln0.filter((w) => !GLYPH.test(w.str.trim()));
+        if (!ln.length) continue;
+        const txt = lineText(ln), sq = txt.replace(/\s/g, "");
+        let m;
+        if (!endY && (m = norm(txt).match(/date d arrete\s*:?\s*(\d{1,2}) ([a-z]+) (\d{4})/))) { endY = +m[3]; endM = MOIS_FR[m[2]] || null; }
+        if (!out.account && (m = txt.match(/Compte Courant n°\s*(\d{6,})/i))) out.account = m[1];
+        if (done) continue;
+        const hc = headerCols(ln); if (hc) { cols = hc; inTable = true; push(); continue; }
+        if ((m = sq.match(/Anciensolde(cr[ée]diteur|d[ée]biteur)au(\d{2})\.(\d{2})\.(\d{4})/i))) {
+          const a = amountOn(ln, cols.deb, cols.cre); push();
+          if (a) out.opening = { date: `${m[4]}-${m[3]}-${m[2]}`, solde: /d[ée]biteur/i.test(m[1]) ? -a.amt : a.amt };
+          if (!endY) { endY = +m[4]; endM = (+m[3] % 12) + 1; if (endM === 1) endY++; }
+          continue;
+        }
+        if ((m = sq.match(/Nouveausolde(cr[ée]diteur|d[ée]biteur)au(\d{2})\.(\d{2})\.(\d{4})/i))) {
+          const a = amountOn(ln, cols.deb, cols.cre); push();
+          if (a) out.closing = { date: `${m[4]}-${m[3]}-${m[2]}`, solde: /d[ée]biteur/i.test(m[1]) ? -a.amt : a.amt };
+          inTable = false; done = true; continue;
+        }
+        if (/^Total des op[ée]rations/i.test(txt)) { push(); inTable = false; continue; }
+        if (!inTable) continue;
+        const dd = /^\d{2}\.\d{2}$/;
+        const d0 = ln[0] && dd.test(ln[0].str.trim()), d1 = ln[1] && dd.test(ln[1].str.trim());
+        const a = amountOn(ln, cols.deb, cols.cre);
+        if (d0 && d1 && a) {
+          push();
+          const label = ln.slice(2).filter((w) => !isNum(w.str)).map((w) => w.str.trim()).join(" ");
+          cur = { date: toIso(ln[0].str.trim()), vdate: toIso(ln[1].str.trim()), amount: a.signed, lines: [label], label };
+          continue;
+        }
+        if (cur && txt.length > 1 && cur.lines.length < 6) cur.lines.push(txt);
+      }
+    }
+    push();
+    if (out.opening && out.closing) out.period = { from: isoAdd(out.opening.date, 1), to: out.closing.date };
+    for (const t of out.txs) {
+      let s = t.label.replace(/^(Virement|Prlv|Pr[ée]l[èe]vement|Ech Pr[êe]t|Carte|Paiement par carte|Retrait)\s+/i, (k) => { t.op = /^vir/i.test(k) ? "vir" : /^pr/i.test(k) ? "prlv" : /^ech/i.test(k) ? "pret" : /^ret/i.test(k) ? "retrait" : "carte"; return ""; });
+      if (t.op === "vir") s = s.replace(/^Vir(ement)?(\s+Inst(antan[ée])?)?(\s+(de|vers|à|a))?\s+/i, "").replace(/^(M|MME|MLLE|MR)\.?\s+/i, "");
+      t.party = t.op === "pret" ? "Échéance de prêt" : s.trim(); t.op = t.op || ""; delete t.label;
+    }
+    const acc = out.account ? out.account.slice(-4) : "courant";
+    out.sub = "ca:" + acc; out.subLabel = "Crédit Agricole · compte courant" + (out.account ? " …" + acc : ""); out.asset = "ca"; out.bank = "Crédit Agricole";
+    return finishCols(out);
+  }
+
+  // ---------- Banque Populaire / Caisse d'Épargne : export « liste des opérations » (PDF) ----------
+  function parseBpcePdf(pages) {
+    const out = { kind: "bpce", txs: [], markers: [], opening: null, closing: null, period: null, account: null, warnings: [] };
+    let cols = { deb: 460, cre: 540 }, inTable = false, cur = null;
+    const push = () => { if (cur) { out.txs.push(cur); cur = null; } };
+    const full = pages.map((p) => p.map((i) => i.str).join(" ")).join(" ");
+    for (const pg of pages) {
+      for (const ln of groupLines(pg)) {
+        const txt = lineText(ln), sq = txt.replace(/\s/g, "");
+        let m;
+        if (!out.account && (m = txt.match(/N°\s*(\d{8,})/))) out.account = m[1];
+        if (!out.period && (m = sq.match(/entrele(\d{2}\/\d{2}\/\d{4})etle(\d{2}\/\d{2}\/\d{4})/i))) out.period = { from: dmy(m[1]), to: dmy(m[2]) };
+        const hc = headerCols(ln); if (hc) { cols = hc; inTable = true; push(); continue; }
+        if ((m = sq.match(/Soldeenfindep[ée]riode(\d{2}\/\d{2}\/\d{4})/i))) { const n = ln.find((w) => isNum(w.str)); if (n) out.closing = { date: dmy(m[1]), solde: numOf(n.str) }; push(); continue; }
+        if ((m = sq.match(/Soldeend[ée]butdep[ée]riode(\d{2}\/\d{2}\/\d{4})/i))) { const n = ln.find((w) => isNum(w.str)); if (n) out.opening = { date: isoAdd(dmy(m[1]), -1), solde: numOf(n.str) }; push(); inTable = false; continue; }
+        if (/^(Sauf erreur|En cas de contestation|Page \d)/i.test(txt)) { push(); inTable = false; continue; }
+        if (!inTable) continue;
+        const d0 = ln[0] && SG_DATE.test(ln[0].str.trim()) && ln[0].x < 60;
+        const a = amountOn(ln, cols.deb, cols.cre);
+        if (d0 && a) {
+          push();
+          const label = ln.slice(1).filter((w) => !isNum(w.str)).map((w) => w.str.trim()).join(" ");
+          cur = { date: dmy(ln[0].str.trim()), vdate: dmy(ln[0].str.trim()), amount: a.signed, lines: [label], label };
+          continue;
+        }
+        if (cur && txt.length > 1 && !/^comptable$/i.test(txt) && cur.lines.length < 6) cur.lines.push(txt);
+      }
+    }
+    push();
+    out.txs.reverse(); // l'export liste les opérations les plus récentes d'abord
+    out.txs.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    for (const t of out.txs) { const sp = splitLabel(t.lines.join(" ")); t.op = sp.op; t.party = titleCase(sp.party); delete t.label; }
+    const bank = /populaire/i.test(full) ? "Banque Populaire" : /caisse d.?[ée]pargne/i.test(full) ? "Caisse d'Épargne" : "Banque Populaire";
+    const acc = out.account ? out.account.slice(-4) : "courant";
+    out.sub = "bpce:" + acc; out.subLabel = bank + " · compte courant" + (out.account ? " …" + acc : ""); out.asset = "bpce"; out.bank = bank;
+    return finishCols(out);
+  }
+
+  // ---------- Banque Populaire / Caisse d'Épargne : export CSV ----------
+  function parseBpceCsv(text) {
+    const lines = text.replace(/^﻿/, "").split(/\r?\n/);
+    const out = { kind: "bpce", csv: true, txs: [], markers: [], opening: null, closing: null, period: null, account: null, warnings: [] };
+    let m; const head = lines.slice(0, 6).join(";");
+    const code = (head.match(/Code de la banque\s*:\s*(\d{5})/i) || [])[1] || "";
+    if ((m = head.match(/Num[ée]ro de compte\s*:\s*(\d{6,})/i))) out.account = m[1];
+    if ((m = head.match(/d[ée]but de t[ée]l[ée]chargement\s*:\s*(\d{2}\/\d{2}\/\d{4}).*?fin de t[ée]l[ée]chargement\s*:\s*(\d{2}\/\d{2}\/\d{4})/i))) out.period = { from: dmy(m[1]), to: dmy(m[2]) };
+    const hi = lines.findIndex((l) => /^Date comptable;/i.test(l));
+    if (hi < 0) return { kind: null, error: "Ce CSV n'a pas les colonnes d'un export Banque Populaire ou Caisse d'Épargne." };
+    const h = lines[hi].split(";").map((x) => norm(x));
+    const ix = (n) => h.indexOf(n);
+    const iD = ix("date comptable"), iL = ix("libelle simplifie"), iR = ix("reference"), iI = ix("informations complementaires"), iT = ix("type operation"), iDe = ix("debit"), iCr = ix("credit"), iO = ix("date operation"), iV = ix("date de valeur");
+    for (const l of lines) {
+      if ((m = l.match(/^Solde en fin de p[ée]riode;+([-+]?[\d\s.]+,\d{2})/i))) out.closing = { date: out.period ? out.period.to : null, solde: frNum(m[1]) };
+      if ((m = l.match(/^Solde en d[ée]but de p[ée]riode;+([-+]?[\d\s.]+,\d{2})/i))) out.opening = { date: out.period ? isoAdd(out.period.from, -1) : null, solde: frNum(m[1]) };
+    }
+    for (const l of lines.slice(hi + 1)) {
+      const r = l.split(";");
+      if (!r[iD] || !SG_DATE.test(r[iD].trim())) continue;
+      const deb = (r[iDe] || "").trim(), cre = (r[iCr] || "").trim();
+      const amount = r2(deb ? -Math.abs(frNum(deb)) : Math.abs(frNum(cre)));
+      if (!isFinite(amount)) continue;
+      const label = (r[iL] || "").trim(), info = (r[iI] || "").trim();
+      const sp = splitLabel(label);
+      out.txs.push({ date: dmy(r[iD].trim()), vdate: r[iV] && SG_DATE.test(r[iV].trim()) ? dmy(r[iV].trim()) : dmy(r[iD].trim()), amount, party: titleCase(sp.party), op: sp.op || (/virement/i.test(r[iT] || "") ? "vir" : /pr[ée]l[èe]vement/i.test(r[iT] || "") ? "prlv" : /carte/i.test(r[iT] || "") ? "carte" : ""), ref: (r[iR] || "").trim(), raw: [label, info, (r[iT] || "").trim()].filter(Boolean).join(" · "), dir: amount < 0 ? "out" : "in" });
+    }
+    out.txs.reverse();
+    out.txs.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    if (out.closing && !out.closing.date && out.txs.length) out.closing.date = out.txs[out.txs.length - 1].date;
+    if (out.opening && out.closing) {
+      const sum = out.txs.reduce((a, t) => a + t.amount, 0);
+      out.check = { ok: Math.abs(r2(out.opening.solde + sum) - out.closing.solde) < 0.005, computed: r2(out.opening.solde + sum), printed: out.closing.solde };
+    }
+    const bank = /07$/.test(code) ? "Banque Populaire" : /5$/.test(code) ? "Caisse d'Épargne" : "Banque Populaire";
+    const acc = out.account ? out.account.slice(-4) : "courant";
+    out.sub = "bpce:" + acc; out.subLabel = bank + " · compte courant" + (out.account ? " …" + acc : ""); out.asset = "bpce"; out.bank = bank;
+    return out;
+  }
+  // un CSV déposé : export Banque Populaire / Caisse d'Épargne ou export Revolut
+  function parseCsv(text) {
+    if (/Code de la banque|^Date comptable;Libelle simplifie/im.test(text)) return parseBpceCsv(text);
+    return parseRevolutCsv(text);
+  }
+
   function parsePdfPages(pages) {
     const full = pages.map((p) => p.map((i) => i.str).join(" ")).join(" ");
     const kind = detectPdfKind(full);
     if (kind === "sg") return parseSG(pages);
     if (kind === "revolut") return parseRevolut(pages);
     if (kind === "bourse") return parseBourso(pages);
-    return { kind: null, error: "Ce PDF n'est pas un relevé Société Générale ou Revolut reconnu." };
+    if (kind === "boursobank") return parseBoursoCC(pages);
+    if (kind === "ca") return parseCA(pages);
+    if (kind === "bpce") return parseBpcePdf(pages);
+    return { kind: null, error: "Ce PDF n'est pas un relevé reconnu (Société Générale, Revolut, BoursoBank, Crédit Agricole, Banque Populaire ou Caisse d'Épargne)." };
   }
 
   // ---------- Revolut CSV ----------
@@ -635,6 +864,9 @@
       if (motif && squash(motif).includes(squash(party).slice(0, 8))) return (who ? verb + who : "Virement");
       return (who ? verb + who : (t.amount < 0 ? "Virement émis" : "Virement reçu")) + (motif && !/NOT ?PROVIDED/i.test(motif) ? " · " + motif : "");
     }
+    if (t.op === "vir") return (t.amount < 0 ? "Virement à " : "Virement de ") + (party || "un compte");
+    if (t.op === "prlv") return "Prélèvement " + (party || "SEPA");
+    if (t.op === "retrait") return "Retrait d'espèces";
     return party.replace(/^\d{4,}\s+/, "") || "Opération";
   }
 
@@ -660,7 +892,12 @@
     if (has(/allianzprestations|virsante|mutuelle/)) return { type: "rembourse", cat: "Santé", label: "Remboursement mutuelle" };
     if (has(/leboncoin|vinted/) && a > 0) return { type: "revenu", cat: "Ventes" };
     // logement & ménage
+    if (a > 0 && has(/loyer/)) return { type: "revenu", cat: "Revenus divers", label: "Loyer perçu" };
     if (has(/loyer/)) return { type: "depense", cat: "Loyer", label: "Loyer" };
+    // crédits : échéances et assurance emprunteur
+    if (a < 0 && (t.op === "pret" || has(/echeancepret|echpret|remboursementpret|assurancedepret|assuranceemprunteur|assu\w{0,10}pret|prethabitat/))) return { type: "depense", cat: "Crédits & emprunts" };
+    // impôts
+    if (a < 0 && has(/dgfip|directiongeneraledesfinances|tresorpublic|impotsgouv|impot/)) return { type: "depense", cat: "Impôts & taxes", label: /tf\b|foncier/i.test(t.raw || "") ? "Taxe foncière" : undefined };
     if (has(/comptecommun/)) return { type: "depense", cat: "Compte commun" };
     if (has(/edfetassurance/)) return { type: "depense", cat: "Énergie & assurance habitation", label: "EDF et assurance" };
     if (word(/ (edf|engie|totalenergies|ekwateur|maif|macif|matmut|luko|leocare) |assurance habitation/)) return { type: "depense", cat: "Énergie & assurance habitation" };
@@ -668,7 +905,7 @@
       if (has(/motif\w*(electricite|edf|energie)/)) return { type: "rembourse", cat: "Énergie & assurance habitation" };
       if (has(/motifsport/)) return { type: "rembourse", cat: "Sport" };
     }
-    if (has(/interetsdebiteurs|fraisbancaires|cotisation|commission|arrete/)) return { type: "depense", cat: "Frais bancaires" };
+    if (has(/interetsdebiteurs|fraisbancaires|cotisation|commission|arrete|fraisetextournes|aboncyber/)) return a > 0 ? { type: "rembourse", cat: "Frais bancaires" } : { type: "depense", cat: "Frais bancaires" };
     if (word(/ (sfr|orange|bouygues|sosh|free mobile|red by sfr) /)) return { type: "depense", cat: "Téléphone & internet" };
     // marchands
     const M = [
@@ -676,7 +913,7 @@
       ["Transports", /sncf|trainline|ratp|idfm|iledefrancemobilites|navigo|vinciautoroutes|autoroute|peripherique|escota|cofiroute|aprr|uber(?!eats)|bolt|freenow|getaround|sixt|totalenergies|shell|esso|parking|indigo|blablacar|lime|velib|g7|heetch|totalaccess|stationservice/],
       ["Voyages", /trip\.?com|tripcom|edreams|booking|airbnb|hotel|ryanair|easyjet|airfrance|transavia|ctrip/],
       ["Courses", /carrefour|monoprix|leclerc|intermarche|auchan|lidl|franprix|picard|casino|biocoop|naturalia|primeur|boulangerie|grandfrais|aldi|cora|systemeu|superu|hyperu/],
-      ["Restaurants & bars", /restaurant|brasserie|bistro|cafe|mcdonald|burgerking|otacos|\bpaul\b|pretamanger|\bpret\b|briochedoree|deliveroo|ubereats|sushi|pizza|kebab|tacos|starbucks|kfc|subway|bagelstein|cojean|exki|leon|hippopotamus|buffalogrill|courtepaille/],
+      ["Restaurants & bars", /restaurant|brasserie|bistro|cafe|mcdonald|burgerking|otacos|\bpaul\b|pretamanger|briochedoree|deliveroo|ubereats|sushi|pizza|kebab|tacos|starbucks|kfc|subway|bagelstein|cojean|exki|leon|hippopotamus|buffalogrill|courtepaille/],
       ["Streaming & divertissement", /netflix|spotify|disneyplus|disney\+|primevideo|amazonprime|deezer|canal|mycanal|youtubepremium|applemusic|appletv|crunchyroll|paramount|molotov|twitch/],
       ["Logiciels & services en ligne", /claude|anthropic|openai|chatgpt|ovh|icloud|apple\.com|google|aws|amazonwebservices|notion|github|microsoft|dropbox|adobe/],
       ["Sport", /gymlib|basicfit|fitnesspark|onair|neoness|keepcool|decathlon|athletisme|lefive|urbansoccer|anybuddy|wellpass|climbing|escalade|piscine/],
@@ -742,7 +979,8 @@
     if (a.sub !== b.sub) return false;
     if (Math.abs(a.amount - b.amount) > 0.004) return false;
     if (a.balance != null && b.balance != null) return Math.abs(a.balance - b.balance) < 0.005 && Math.abs(daysBetween(a.date, b.date)) <= 2;
-    if (a.ref && b.ref) return a.ref === b.ref && a.date === b.date; // un virement permanent garde la même référence chaque mois
+    if (a.ref && b.ref && a.asset === b.asset && (a.asset === "sg" || a.asset === "revolut")) return a.ref === b.ref && a.date === b.date; // un virement permanent garde la même référence chaque mois
+    if (a.asset !== "sg" && a.asset !== "revolut") return a.date === b.date && squash(a.party).slice(0, 12) === squash(b.party).slice(0, 12);
     return a.date === b.date && squash(a.raw).slice(0, 40) === squash(b.raw).slice(0, 40);
   }
 
@@ -750,6 +988,7 @@
     const start = data.startDate;
     const report = { file: fileName, kind: parsed.kind, csv: !!parsed.csv, sub: parsed.sub, subLabel: parsed.subLabel, period: parsed.period, total: parsed.txs.length, added: 0, dup: 0, before: 0, check: parsed.check || null, warnings: parsed.warnings || [], id: uid("imp_") };
     if (!data.subs[parsed.sub]) data.subs[parsed.sub] = { asset: parsed.asset, label: parsed.subLabel, anchor: null };
+    if (!data.assets.some((a) => a.id === parsed.asset)) data.assets.push({ id: parsed.asset, name: (parsed.bank || BANKS[parsed.asset] || parsed.asset) + " — compte courant", kind: "courant", bank: parsed.bank || BANKS[parsed.asset] || "", fromStatements: true });
     if (parsed.holder && !holderTokens(data).length) {
       setHolder(data, parsed.holder);
       for (const t of data.tx) if (!t.byUser && !t.ok && t.key) classifyTx(data, t);
@@ -781,9 +1020,10 @@
     const existing = data.tx.filter((t) => t.sub === parsed.sub);
     for (const p of parsed.txs) {
       if (p.date < start) { report.before++; continue; }
-      const t = { id: uid("t_"), sub: parsed.sub, asset: parsed.asset, date: p.date, vdate: p.vdate || p.date, amount: r2(p.amount), balance: p.balance != null ? p.balance : null, party: p.party || "", motif: p.motif || "", ref: p.ref || "", raw: p.raw || "", rtype: p.rtype || "", dir: p.amount < 0 ? "out" : "in", src: report.id, group: null, note: "", byUser: false, ok: false };
-      if (existing.some((e) => sameTx(e, t))) { report.dup++; continue; }
+      const t = { id: uid("t_"), sub: parsed.sub, asset: parsed.asset, date: p.date, vdate: p.vdate || p.date, amount: r2(p.amount), balance: p.balance != null ? p.balance : null, party: p.party || "", motif: p.motif || "", ref: p.ref || "", raw: p.raw || "", rtype: p.rtype || "", op: p.op || "", dir: p.amount < 0 ? "out" : "in", src: report.id, group: null, note: "", byUser: false, ok: false };
+      if (existing.some((e) => e.src !== report.id && sameTx(e, t))) { report.dup++; continue; }
       classifyTx(data, t);
+      if (t.cat && !knownCat(data, t.cat)) { const d = DEFAULT_CATEGORIES.find((c) => c.name === t.cat); data.categories.push(d ? { ...d } : { name: t.cat, family: "Autres dépenses", icon: "" }); }
       data.tx.push(t); existing.push(t); report.added++;
     }
     data.tx.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -1067,10 +1307,11 @@
       }
       assetSeries[a.id] = s;
     }
+    const stmtAssets = [...new Set(subIds.map((s) => data.subs[s].asset))];
     const daily = days.map((d, i) => {
       const o = { date: d, sg: 0, revolut: 0, treso: 0, epargne: 0, bourse: 0, crypto: 0, patrimoine: 0 };
       for (const s of subIds) { const a = data.subs[s].asset; o[a] = r2((o[a] || 0) + (perSub[s][i] || 0)); }
-      o.treso = r2(o.sg + o.revolut);
+      o.treso = r2(stmtAssets.reduce((s, id) => s + (o[id] || 0), 0));
       for (const a of assets) if (!a.fromStatements) { o[a.kind] = r2((o[a.kind] || 0) + assetSeries[a.id][i]); }
       o.patrimoine = r2(o.treso + o.epargne + o.bourse + o.crypto);
       return o;
@@ -1095,16 +1336,17 @@
       return { ...c, computed, ok: computed != null && Math.abs(computed - c.solde) < 0.005 };
     }).sort((a, b) => (a.date < b.date ? -1 : 1));
 
-    return { months: months.map((m) => M[m]), rows, groups, daily, assetNow, checks, start, end, perSub };
+    const banks = stmtAssets.map((id) => ({ id, name: BANKS[id] || id, short: BANK_SHORT[id] || id }));
+    return { months: months.map((m) => M[m]), rows, groups, daily, assetNow, checks, start, end, perSub, banks };
   }
 
   const api = {
     portfolio, importOrder, computePortfolio, setStartPosition, KNOWN_TICKERS,
-    TYPES, TYPE_LABEL, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,
+    TYPES, TYPE_LABEL, BANKS, BANK_SHORT, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,
     DEFAULT_FAMILIES, DEFAULT_CATEGORIES, cats, fams, famOf, famInfo, catInfo, knownCat,
     addCategory, renameCategory, mergeCategory, moveCategory, addFamily, renameFamily, deleteFamily, migrate,
     setAsk, validate, verifiedUntil, linkCandidates,
-    emptyData, parsePdfPages, parseRevolutCsv, importParsed, classifyTx, setTx, forgetRule,
+    emptyData, parsePdfPages, parseRevolutCsv, parseCsv, importParsed, classifyTx, setTx, forgetRule,
     link, unlink, groupInfo, suggestLinks, compute, contributions, monthsRange,
     util: { r2, isoAdd, daysBetween, norm, squash, titleCase, uid },
   };

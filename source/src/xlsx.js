@@ -96,15 +96,19 @@
 
     // ---------- Trésorerie (sheet4) ----------
     const x4 = await read(4); const s4 = readStyles(x4);
+    // colonnes B et C : la première banque suivie, puis toutes les autres
+    const bk = C.banks || [], b0 = bk[0];
     const drows = C.daily.map((d, i) => {
-      const r = i + 2;
+      const r = i + 2, v0 = b0 ? d[b0.id] || 0 : 0;
       return [
-        { v: d.date, t: "d", s: "A2" }, { v: d.sg, s: "B2" }, { v: d.revolut, s: "C2" },
+        { v: d.date, t: "d", s: "A2" }, { v: v0, s: "B2" }, { v: Math.round((d.treso - v0) * 100) / 100, s: "C2" },
         { f: `B${r}+C${r}`, v: d.treso, s: "D2" }, { v: d.epargne, s: "E2" }, { v: d.bourse, s: "F2" }, { v: d.crypto, s: "G2" },
         { f: `D${r}+E${r}+F${r}+G${r}`, v: d.patrimoine, s: "H2" },
       ];
     });
-    zip.file(path(4), fillSheet(x4, 1, drows, s4));
+    let x4b = fillSheet(x4, 1, drows, s4);
+    x4b = setHeaderCells(x4b, { B1: { v: b0 ? b0.name : "Compte principal", t: "s", s: "B1" }, C1: { v: bk.length === 2 ? bk[1].name : "Autres comptes", t: "s", s: "C1" } }, s4);
+    zip.file(path(4), x4b);
 
     // ---------- Tableau de bord (sheet1) ----------
     const x1 = await read(1); const s1 = readStyles(x1);
