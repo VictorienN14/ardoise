@@ -280,6 +280,13 @@
   function detectPdfKind(fullText) {
     const t = fullText.replace(/\s+/g, " ");
     if (/OPERATION DE BOURSE/i.test(t) && /(boursobank|boursorama)/i.test(t)) return "bourse";
+    if (/(boursobank|boursorama)/i.test(t)) {
+      if (/RELEVE COMPTE TITRES/i.test(t)) return "pea_titres";
+      if (/COUPONS REMBOURSEMENTS/i.test(t)) return "pea_coupons";
+      if (/RELEV[ÉE] ANNUEL DE FRAIS/i.test(t)) return "pea_frais";
+      if (/RELEVE COMPTE ESPECES/i.test(t)) return "pea_cash";
+      if (/Compte [àa] vue P\.?\s?E\.?\s?A/i.test(t)) return "pea_cash2";
+    }
     if (/(BOURSORAMA BANQUE|BoursoBank)/i.test(t) && /(Extrait de votre compte|MOUVEMENTS EN EUR)/i.test(t)) return "boursobank";
     if (/CR[ÉE]DIT AGRICOLE/i.test(t) && /RELEV[ÉE] DE COMPTES/i.test(t)) return "ca";
     if (/Liste des op[ée]rations du compte entre le/i.test(t)) return "bpce";
@@ -526,43 +533,254 @@
     touch(data);
     return { file: fileName, kind: "bourse", dup: 0, added: 1, order: o };
   }
-  // Positions, prix de revient (frais inclus), plus-values réalisées et latentes
-  function computePortfolio(data) {
+  // ---------- Portefeuille : import des documents PEA ----------
+  function importPea(data, p, fileName) {
     const P = portfolio(data);
-    const pos = {};
-    const key = (isin, acc) => acc + "|" + isin;
-    const get = (isin, acc, name) => (pos[key(isin, acc)] = pos[key(isin, acc)] || { isin, account: acc, name: name || (P.lines[isin] || {}).name || isin, qty: 0, cost: 0, realized: 0, orders: [], missing: 0 });
-    for (const s of P.start) { const p = get(s.isin, s.account, s.name); p.qty += s.qty; p.cost += s.qty * s.pru; p.start = s; }
-    for (const o of P.orders) {
-      const p = get(o.isin, o.account, o.name);
-      if (o.side === "achat") { p.qty += o.qty; p.cost += o.net; o.realized = null; }
-      else {
-        const held = p.qty;
-        if (held + 1e-9 < o.qty) { p.missing = Math.max(p.missing, o.qty - held); }
-        const pru = held > 0 ? p.cost / held : 0;
-        const sold = Math.min(o.qty, Math.max(held, 0));
-        o.realized = held > 0 ? r2(o.net - pru * o.qty) : null;
-        if (o.realized != null) p.realized += o.realized;
-        p.cost -= pru * sold; p.qty -= o.qty;
+    P.cashStm = P.cashStm || []; P.cashRows = P.cashRows || []; P.snaps = P.snaps || []; P.coupons = P.coupons || []; P.feesYear = P.feesYear || {};
+    const rep = { file: fileName, kind: p.kind, added: 0, dup: 0 };
+    if (p.kind === "pea_cash") {
+      const per = p.period || {};
+      const same = P.cashStm.find((s) => s.from === per.from && s.to === per.to);
+      if (same) { rep.dup = p.rows.length; rep.period = per; return rep; }
+      // un relevé remplace les lignes déjà connues sur sa période (réimport, chevauchement)
+      P.cashRows = P.cashRows.filter((r) => !(r.date >= per.from && r.date <= per.to));
+      P.cashStm = P.cashStm.filter((s) => !(s.from >= per.from && s.to <= per.to));
+      const id = uid("pc_");
+      P.cashStm.push({ id, from: per.from, to: per.to, opening: p.opening, closing: p.closing, check: p.check || null, file: fileName });
+      for (const r of p.rows) P.cashRows.push({ ...r, stm: id });
+      P.cashRows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      P.cashStm.sort((a, b) => (a.from < b.from ? -1 : 1));
+      rep.added = p.rows.length; rep.period = per; rep.check = p.check || null;
+    } else if (p.kind === "pea_titres") {
+      const had = P.snaps.some((s) => s.date === p.date);
+      P.snaps = P.snaps.filter((s) => s.date !== p.date);
+      P.snaps.push({ date: p.date, lines: p.lines, cash: p.cash, total: p.total, file: fileName });
+      P.snaps.sort((a, b) => (a.date < b.date ? -1 : 1));
+      for (const l of p.lines) if (!P.lines[l.isin]) P.lines[l.isin] = { name: l.name, ticker: KNOWN_TICKERS[l.isin] || "", kind: /ETF|UCITS|TRACKER/i.test(l.name) ? "ETF" : "Action", price: null };
+      rep.date = p.date; rep.lines = p.lines.length; if (had) rep.dup = 1; else rep.added = 1;
+    } else if (p.kind === "pea_coupons") {
+      for (const r of p.rows) {
+        if (P.coupons.some((c) => c.date === r.date && c.isin === r.isin && Math.abs(c.net - r.net) < 0.005)) { rep.dup++; continue; }
+        P.coupons.push({ ...r, file: fileName }); rep.added++;
       }
-      p.orders.push(o);
+      P.coupons.sort((a, b) => (a.date < b.date ? -1 : 1));
+      rep.total = r2(p.rows.reduce((s, r) => s + r.net, 0));
+    } else if (p.kind === "pea_frais") {
+      if (P.feesYear[p.year]) rep.dup = 1; else rep.added = 1;
+      P.feesYear[p.year] = { negociation: p.negociation, taxes: p.taxes, produits: p.produits, total: p.total, courtageActions: p.courtageActions, courtageETF: p.courtageETF, file: fileName };
+      rep.year = p.year; rep.totalFees = p.total;
     }
-    const list = Object.values(pos).map((p) => {
-      const line = P.lines[p.isin] || {};
-      const price = line.price ? line.price.value : null;
-      const qty = Math.round(p.qty * 1e6) / 1e6;
-      const pru = qty > 0 ? p.cost / qty : null;
-      const value = price != null && qty > 0 ? r2(qty * price) : null;
-      return { ...p, qty, pru, cost: r2(qty > 0 ? p.cost : 0), realized: r2(p.realized), price, priceDate: line.price ? line.price.date : null, value, latent: value != null ? r2(value - p.cost) : null, line };
-    });
-    const open = list.filter((p) => p.qty > 1e-9);
-    const valued = open.filter((p) => p.value != null);
-    const totals = {
-      value: r2(valued.reduce((s, p) => s + p.value, 0)), cost: r2(open.reduce((s, p) => s + p.cost, 0)),
-      latent: r2(valued.reduce((s, p) => s + p.latent, 0)), realized: r2(list.reduce((s, p) => s + p.realized, 0)),
-      unpriced: open.length - valued.length, missing: list.filter((p) => p.missing > 1e-9 || p.qty < -1e-9),
+    touch(data);
+    return rep;
+  }
+  function addAdjust(data, a) {
+    const P = portfolio(data); P.adjust = P.adjust || [];
+    P.adjust.push({ id: uid("aj_"), date: a.date, isin: a.isin, name: a.name || a.isin, qty: +a.qty, cost: r2(+a.cost || 0), kind: a.kind || "autre" });
+    if (!P.lines[a.isin]) P.lines[a.isin] = { name: a.name || a.isin, ticker: KNOWN_TICKERS[a.isin] || "", kind: /ETF|UCITS/i.test(a.name || "") ? "ETF" : "Action", price: null };
+    touch(data);
+  }
+  function delAdjust(data, id) { const P = portfolio(data); P.adjust = (P.adjust || []).filter((a) => a.id !== id); touch(data); }
+
+  // TRI (taux de rendement interne annualisé) d'une série de flux datés ; null si non calculable
+  function xirr(flows) {
+    const f = flows.filter((x) => Math.abs(x.amount) > 0.004).sort((a, b) => (a.date < b.date ? -1 : 1));
+    if (f.length < 2 || !f.some((x) => x.amount < 0) || !f.some((x) => x.amount > 0)) return null;
+    const t0 = f[0].date, yr = f.map((x) => daysBetween(t0, x.date) / 365);
+    if (yr[yr.length - 1] < 1 / 365) return null;
+    const npv = (r) => f.reduce((s, x, i) => s + x.amount / Math.pow(1 + r, yr[i]), 0);
+    let lo = -0.9999, hi = 1, vlo = npv(lo), vhi = npv(hi), k = 0;
+    while (vlo * vhi > 0 && k++ < 40) { hi *= 2; vhi = npv(hi); if (hi > 1e6) return null; }
+    if (vlo * vhi > 0) return null;
+    for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2, v = npv(mid); if (Math.abs(v) < 1e-7) return mid; if (v * vlo > 0) { lo = mid; vlo = v; } else hi = mid; }
+    return (lo + hi) / 2;
+  }
+  const nameKey = (s) => norm(String(s || "")).toUpperCase().replace(/[^A-Z0-9]+/g, " ").replace(/\b(PF\d+|PROM|NOM|NOMINATIF|ACT|ACTION|SA|SE)\b/g, " ").replace(/\s+/g, " ").trim();
+  const nameKey2 = (s) => nameKey(s).split(" ").slice(0, 2).join(" ");
+
+  // Positions, prix de revient (frais inclus), plus-values, dividendes, frais, rendement, multiple et TRI
+  function computePortfolio(data, opts) {
+    const P = portfolio(data), today = (opts && opts.today) || new Date().toISOString().slice(0, 10);
+    const cashRows = P.cashRows || [], snaps = P.snaps || [], coupons = P.coupons || [], adjust = P.adjust || [];
+    // 1. noms -> ISIN, à partir des relevés titres, coupons, avis d'opéré et ajustements
+    const byName = {}, byName2 = {};
+    const learn = (name, isin) => { if (!name || !isin || /^NOM:/.test(isin)) return; const k = nameKey(name), k2 = nameKey2(name); if (k && !byName[k]) byName[k] = isin; if (k2 && !byName2[k2]) byName2[k2] = isin; };
+    for (const s of snaps) for (const l of s.lines) learn(l.name, l.isin);
+    for (const c of coupons) learn(c.name, c.isin);
+    for (const o of P.orders) learn(o.name, o.isin);
+    for (const a of adjust) learn(a.name, a.isin);
+    for (const s of P.start || []) learn(s.name, s.isin);
+    const isinOf = (name) => byName[nameKey(name)] || byName2[nameKey2(name)] || null;
+    // 2. ordres : avis d'opéré, complétés par les achats/ventes du relevé espèces sans avis
+    const trades = P.orders.map((o) => ({ ...o, src: "avis", fees: r2((o.commission || 0) + (o.frais || 0)) }));
+    const used = new Set();
+    for (const r of cashRows.filter((x) => x.kind === "achat" || x.kind === "vente")) {
+      const side = r.kind, amt = Math.abs(r.amount);
+      const m = trades.find((t) => !used.has(t) && t.side === side && (r.qty == null || Math.abs(t.qty - r.qty) < 1e-6) && Math.abs(t.net - amt) < 0.05 && daysBetween(t.date, r.date) >= -1 && daysBetween(t.date, r.date) <= 8);
+      if (m) { used.add(m); m.cashName = r.name; learn(r.name, m.isin); continue; }
+      const isin = isinOf(r.name) || "NOM:" + nameKey(r.name);
+      trades.push({ id: "c_" + r.date + "_" + trades.length, src: "espèces", date: r.date, side, isin, name: r.name, qty: r.qty || 0, price: r.qty ? r2(amt / r.qty) : null, net: amt, brut: null, commission: null, frais: null, fees: null });
+    }
+    // regroupe les ISIN d'une même valeur (ex. passage au nominatif avec prime de fidélité)
+    const alias = { ...(P.alias || {}) };
+    const traded = new Set(trades.map((t) => t.isin));
+    const k2isin = {}; for (const t of trades) { const k = nameKey2(t.cashName || t.name); if (k && !k2isin[k]) k2isin[k] = t.isin; }
+    for (const s of snaps) for (const l of s.lines) if (!traded.has(l.isin) && !alias[l.isin]) { const k = nameKey2(l.name); if (k2isin[k] && k2isin[k] !== l.isin) alias[l.isin] = k2isin[k]; }
+    for (const c of coupons) if (!traded.has(c.isin) && !alias[c.isin]) { const k = nameKey2(c.name); if (k2isin[k] && k2isin[k] !== c.isin) alias[c.isin] = k2isin[k]; }
+    const canon = (isin) => alias[isin] || isin;
+    for (const t of trades) t.isin = canon(t.isin);
+    // 3. dividendes : relevés de coupons, complétés par les coupons du relevé espèces
+    const divs = coupons.map((c) => ({ date: c.date, isin: canon(c.isin), name: c.name, qty: c.qty, gross: c.gross, net: c.net, tax: c.tax, src: "coupons" }));
+    const usedD = new Set();
+    for (const r of cashRows.filter((x) => x.kind === "coupon")) {
+      const isin = canon(isinOf(r.name) || "NOM:" + nameKey(r.name));
+      const m = divs.find((d) => !usedD.has(d) && d.src === "coupons" && d.isin === isin && Math.abs(d.net - r.amount) < 0.02 && Math.abs(daysBetween(d.date, r.date)) <= 25);
+      if (m) { usedD.add(m); continue; }
+      divs.push({ date: r.date, isin, name: r.name, qty: r.qty, gross: null, net: r.amount, tax: null, src: "espèces" });
+    }
+    // 4. cours connus : avis, relevés titres, saisie manuelle ou cours automatiques
+    const prices = {};
+    const addPrice = (isin, date, value, src) => { if (!(value > 0) || !date) return; (prices[isin] = prices[isin] || []).push({ date: String(date).slice(0, 10), value, src }); };
+    for (const t of trades) if (t.price) addPrice(t.isin, t.date, t.price, "ordre");
+    for (const s of snaps) for (const l of s.lines) addPrice(canon(l.isin), s.date, l.price, "relevé titres");
+    for (const [isin, L] of Object.entries(P.lines)) if (L.price && L.price.value) addPrice(canon(isin), L.price.date, L.price.value, L.price.source || "manuel");
+    for (const k in prices) prices[k].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.src === "ordre") - (b.src === "ordre")));
+    const priceAt = (isin, date) => { const p = prices[isin]; if (!p) return null; let v = null; for (const x of p) { if (x.date <= date) v = x; else break; } return v; };
+    // 5. événements par ligne, dans l'ordre chronologique
+    const ev = [];
+    for (const s of P.start || []) ev.push({ date: s.date, type: "depart", isin: canon(s.isin), name: s.name, qty: s.qty, cost: r2(s.qty * s.pru) });
+    for (const a of adjust) ev.push({ date: a.date, type: a.kind === "gratuite" ? "gratuite" : "depart", isin: canon(a.isin), name: a.name, qty: a.qty, cost: a.cost, adj: a.id });
+    for (const t of trades) ev.push({ date: t.date, type: t.side, isin: t.isin, name: t.name, qty: t.qty, net: t.net, fees: t.fees, t });
+    for (const d of divs) ev.push({ date: d.date, type: "div", isin: d.isin, name: d.name, net: d.net, d });
+    const ord = { depart: 0, gratuite: 1, achat: 2, vente: 3, div: 4 };
+    ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ord[a.type] - ord[b.type]));
+    const L = {};
+    const lineOf = (isin, name) => (L[isin] = L[isin] || { isin, name: (P.lines[isin] || {}).name || name || isin, qty: 0, cost: 0, realized: 0, invested: 0, proceeds: 0, dividends: 0, fees: 0, feesUnknown: 0, buys: 0, sells: 0, qtyBought: 0, qtySold: 0, first: null, last: null, flows: [], events: [], missing: 0 });
+    for (const e of ev) {
+      const l = lineOf(e.isin, e.name); l.events.push(e);
+      if (!l.first && e.type !== "div") l.first = e.date; l.last = e.date;
+      if (e.type === "depart" || e.type === "gratuite") { l.qty += e.qty; l.cost += e.cost; if (e.type === "depart") { l.invested += e.cost; l.flows.push({ date: e.date, amount: -e.cost }); } }
+      else if (e.type === "achat") { l.qty += e.qty; l.cost += e.net; l.invested += e.net; l.buys++; l.qtyBought += e.qty; if (e.fees == null) l.feesUnknown++; else l.fees += e.fees; l.flows.push({ date: e.date, amount: -e.net }); }
+      else if (e.type === "vente") {
+        const held = l.qty; if (held + 1e-9 < e.qty) l.missing = Math.max(l.missing, r2(e.qty - held));
+        const pru = held > 0 ? l.cost / held : 0, sold = Math.min(e.qty, Math.max(held, 0));
+        e.realized = held > 0 ? r2(e.net - pru * e.qty) : null; if (e.t) e.t.realized = e.realized;
+        if (e.realized != null) l.realized += e.realized;
+        l.cost -= pru * sold; l.qty -= e.qty; l.proceeds += e.net; l.sells++; l.qtySold += e.qty;
+        if (e.fees == null) l.feesUnknown++; else l.fees += e.fees; l.flows.push({ date: e.date, amount: e.net });
+      } else if (e.type === "div") { l.dividends += e.net; l.flows.push({ date: e.date, amount: e.net }); }
+      if (Math.abs(l.qty) < 1e-9) { l.qty = 0; l.cost = 0; }
+    }
+    const list = Object.values(L).map((l) => {
+      const line = P.lines[l.isin] || { name: l.name, ticker: "", kind: /ETF|UCITS/i.test(l.name) ? "ETF" : "Action" };
+      const px = priceAt(l.isin, "9999-12-31");
+      const qty = Math.round(l.qty * 1e6) / 1e6, open = qty > 1e-9;
+      const value = open && px ? r2(qty * px.value) : open ? null : 0;
+      const latent = open && value != null ? r2(value - l.cost) : open ? null : 0;
+      const gain = latent == null ? null : r2(l.realized + latent + l.dividends);
+      const flows = l.flows.slice(); if (open && value != null) flows.push({ date: px.date > today ? px.date : today, amount: value });
+      return {
+        ...l, line, account: "PEA", qty, open, cost: r2(open ? l.cost : 0), pru: open ? l.cost / qty : null, realized: r2(l.realized), dividends: r2(l.dividends), fees: r2(l.fees), invested: r2(l.invested), proceeds: r2(l.proceeds),
+        price: px ? px.value : null, priceDate: px ? px.date : null, priceSrc: px ? px.src : null, value, latent, gain,
+        ret: gain != null && l.invested > 0 ? gain / l.invested : null, multiple: l.invested > 0 && value != null ? (l.proceeds + l.dividends + (value || 0)) / l.invested : null,
+        tri: value == null ? null : xirr(flows),
+      };
+    }).sort((a, b) => (b.value || 0) - (a.value || 0) || (a.name < b.name ? -1 : 1));
+    // 6. espèces du PEA : solde, versements, frais du compte
+    const stm = P.cashStm || [];
+    const cashAt = (date) => {
+      let base = null;
+      for (const s of stm) if (s.opening && s.opening.date <= date) base = s;
+      if (!base) return null;
+      let v = base.opening.solde; for (const r of cashRows) if (r.date > base.opening.date && r.date <= date) v += r.amount;
+      return r2(v);
     };
-    return { list, open, totals };
+    const cashCovered = (date) => stm.some((s) => s.opening && s.closing && s.opening.date <= date && s.closing.date >= date);
+    const lastStm = stm.length ? stm[stm.length - 1] : null;
+    const cashNow = lastStm && lastStm.closing ? lastStm.closing.solde : null, cashDate = lastStm && lastStm.closing ? lastStm.closing.date : null;
+    const deposits = cashRows.filter((r) => r.kind === "depot" || r.kind === "retrait");
+    const accountFees = cashRows.filter((r) => r.kind === "frais");
+    const open = list.filter((p) => p.open), valued = open.filter((p) => p.value != null);
+    const posValue = r2(valued.reduce((s, p) => s + p.value, 0));
+    const value = r2(posValue + (cashNow || 0));
+    // ce qui était déjà là au début de l'historique compte comme investi : espèces du premier relevé et positions de départ
+    const initCash = stm.length && stm[0].opening ? stm[0].opening.solde : 0, initCashDate = stm.length && stm[0].opening ? stm[0].opening.date : null;
+    const departs = ev.filter((e) => e.type === "depart");
+    const netDeposits = r2(deposits.reduce((s, r) => s + r.amount, 0) + initCash + departs.reduce((s, e) => s + e.cost, 0));
+    const T = {
+      value, posValue, cash: cashNow, cashDate, netDeposits, deposits: r2(deposits.filter((r) => r.amount > 0).reduce((s, r) => s + r.amount, 0)), withdrawals: r2(-deposits.filter((r) => r.amount < 0).reduce((s, r) => s + r.amount, 0)),
+      cost: r2(open.reduce((s, p) => s + p.cost, 0)), latent: r2(valued.reduce((s, p) => s + p.latent, 0)), realized: r2(list.reduce((s, p) => s + p.realized, 0)),
+      dividends: r2(list.reduce((s, p) => s + p.dividends, 0)), tradeFees: r2(list.reduce((s, p) => s + p.fees, 0)), accountFees: r2(-accountFees.reduce((s, r) => s + r.amount, 0)),
+      productFees: r2(Object.values(P.feesYear || {}).reduce((s, y) => s + (y.produits || 0), 0)), unpriced: open.length - valued.length, missing: list.filter((p) => p.missing > 1e-9 || p.qty < -1e-9),
+      hasCash: !!stm.length,
+    };
+    T.gain = T.hasCash ? r2(value - netDeposits) : r2(T.realized + T.latent + T.dividends);
+    T.gainPct = T.hasCash && netDeposits > 0 ? T.gain / netDeposits : null;
+    // TRI global : sur les versements réels si les relevés espèces sont là, sinon sur les ordres
+    const gflows = T.hasCash ? [...deposits.map((r) => ({ date: r.date, amount: -r.amount })), ...departs.map((e) => ({ date: e.date, amount: -e.cost }))] : list.flatMap((p) => p.flows);
+    if (T.hasCash && initCashDate && Math.abs(initCash) > 0.004) gflows.push({ date: initCashDate, amount: -initCash });
+    T.initCash = initCash; T.departCost = r2(departs.reduce((s, e) => s + e.cost, 0));
+    T.tri = T.unpriced ? null : xirr([...gflows, { date: (cashDate && cashDate > today ? cashDate : today), amount: value }]);
+    T.fees = r2(T.tradeFees + T.accountFees);
+    // 7. frais et dividendes par année
+    const years = {};
+    const Y = (y) => (years[y] = years[y] || { year: y, courtage: 0, ttf: 0, compte: 0, produits: 0, dividends: 0, invested: 0, stmt: null });
+    for (const t of trades) if (t.fees != null) { const y = Y(t.date.slice(0, 4)); y.courtage += t.commission || 0; y.ttf += t.frais || 0; }
+    for (const r of accountFees) Y(r.date.slice(0, 4)).compte -= r.amount;
+    for (const d of divs) Y(d.date.slice(0, 4)).dividends += d.net;
+    for (const r of deposits) Y(r.date.slice(0, 4)).invested += r.amount;
+    for (const [y, f] of Object.entries(P.feesYear || {})) { const o = Y(String(y)); o.produits = f.produits || 0; o.stmt = f; }
+    const byYear = Object.values(years).map((o) => ({ ...o, courtage: r2(o.courtage), ttf: r2(o.ttf), compte: r2(o.compte), produits: r2(o.produits), dividends: r2(o.dividends), invested: r2(o.invested) })).sort((a, b) => (a.year < b.year ? -1 : 1));
+    // 8. contrôles : quantités reconstituées vs relevés titres, espèces vs relevés
+    const qtyAt = (isin, date) => { let q = 0; for (const e of ev) { if (e.date > date) break; if (e.isin !== isin) continue; if (e.type === "vente") q -= e.qty; else if (e.type !== "div") q += e.qty; } return Math.round(q * 1e6) / 1e6; };
+    const checks = snaps.map((s, si) => {
+      const rows = [], seen = new Set();
+      for (const l of s.lines) {
+        const isin = canon(l.isin); seen.add(isin);
+        const q = qtyAt(isin, s.date);
+        if (Math.abs(q - l.qty) > 1e-6) {
+          const tradedBefore = ev.some((e) => e.isin === isin && e.date <= s.date && (e.type === "achat" || e.type === "vente"));
+          // petit écart sur une ligne déjà achetée : actions gratuites probables ; sinon, position d'avant les documents
+          const diff = r2(l.qty - q), small = tradedBefore && diff <= Math.max(1, l.qty * 0.1);
+          const fix = diff > 0 ? { kind: small ? "gratuite" : "depart", qty: diff, pru: l.pru || l.price, cost: small ? 0 : r2(diff * (l.pru || l.price)), date: small ? s.date : isoAdd(firstDate() || s.date, -1), snapDate: s.date } : null;
+          rows.push({ isin, name: l.name, expected: l.qty, computed: q, fix });
+        }
+      }
+      for (const isin of new Set(ev.filter((e) => e.date <= s.date && e.type !== "div").map((e) => e.isin))) {
+        if (seen.has(isin)) continue; const q = qtyAt(isin, s.date);
+        if (Math.abs(q) > 1e-6) rows.push({ isin, name: (L[isin] || {}).name || isin, expected: 0, computed: q, fix: null });
+      }
+      const c = cashCovered(s.date) ? cashAt(s.date) : null;
+      const cashOk = c == null || s.cash == null ? null : Math.abs(c - s.cash) < 0.005;
+      return { date: s.date, ok: !rows.length && cashOk !== false, rows, cash: s.cash, cashComputed: c, cashOk };
+    });
+    function firstDate() { const d = [...ev.map((e) => e.date), ...stm.map((s) => s.from)].filter(Boolean).sort(); return d[0] || null; }
+    const stmChecks = stm.map((s, i) => {
+      const prev = stm[i - 1];
+      const gap = prev && prev.closing && s.opening ? Math.abs(prev.closing.solde - s.opening.solde) > 0.005 && !cashRows.some((r) => r.stm === s.id && r.kind === "reprise") : false;
+      const hole = prev && prev.to && s.from && isoAdd(prev.to, 1) < s.from && daysBetween(prev.to, s.from) > 3;
+      return { from: s.from, to: s.to, file: s.file, ok: (!s.check || s.check.ok) && !gap, check: s.check, gap, hole };
+    });
+    // 9. valeur du PEA jour par jour (positions au dernier cours connu + espèces)
+    const evDates = ev.map((e) => e.date);
+    const first = firstDate();
+    const valueOn = (days) => {
+      const out = []; const q = {}; let i = 0; const evs = ev.filter((e) => e.type !== "div");
+      for (const d of days) {
+        while (i < evs.length && evs[i].date <= d) { const e = evs[i++]; q[e.isin] = (q[e.isin] || 0) + (e.type === "vente" ? -e.qty : e.qty); }
+        let v = 0, ok = true;
+        for (const [isin, n] of Object.entries(q)) { if (Math.abs(n) < 1e-9) continue; const px = priceAt(isin, d); if (!px) { ok = false; continue; } v += n * px.value; }
+        const c = cashAt(d);
+        out.push(first && d >= first ? r2(v + (c || 0)) : 0);
+      }
+      return out;
+    };
+    const months = [];
+    if (first) { let m = first.slice(0, 7); const end = today.slice(0, 7); while (m <= end) { months.push(m); const [y, mo] = m.split("-").map(Number); m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; } }
+    const mEnds = months.map((m) => { const [y, mo] = m.split("-").map(Number); const e = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); return e > today ? today : e; });
+    const mVals = valueOn(mEnds);
+    const depCum = mEnds.map((d) => r2(T.hasCash ? deposits.filter((r) => r.date <= d).reduce((s, r) => s + r.amount, 0) + (initCashDate && initCashDate <= d ? initCash : 0) + departs.filter((e) => e.date <= d).reduce((s, e) => s + e.cost, 0) : list.reduce((s, p) => s + p.flows.filter((f) => f.date <= d && f.amount < 0).reduce((a, f) => a - f.amount, 0), 0)));
+    const series = mEnds.map((d, i) => ({ date: d, value: mVals[i], invested: depCum[i] }));
+    return { list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
   }
   function setStartPosition(data, isin, account, name, qty, pru) {
     const P = portfolio(data);
@@ -618,6 +836,129 @@
     else if (/^(ECH(EANCE)?\.?\s+PR[ÊE]T|REMBOURSEMENT PR[ÊE]T)/i.test(s)) op = "pret";
     else if (/^(RETRAIT|DAB)\b/i.test(s)) op = "retrait";
     return { op, party: s.replace(/\s+-\s+.*$/, "").trim() };
+  }
+
+  // ---------- PEA BoursoBank : relevés espèces, titres, coupons, frais annuels ----------
+  const ISIN_RE = /\(([A-Z]{2}[A-Z0-9]{9}[0-9])\)/;
+  const isAmt = (s) => /^-?\d{1,3}(?:[ .  ]\d{3})*,\d{2,4}$/.test(String(s).trim());
+  function peaCashKind(label, amount) {
+    const l = String(label || "").toUpperCase();
+    if (/REPRISE SOLDE/.test(l)) return "reprise";
+    if (/^ACHAT/.test(l)) return "achat";
+    if (/^VENTE/.test(l)) return "vente";
+    if (/COUPON|DIVIDENDE|ACOMPTE|REMBOURSEMENT/.test(l)) return "coupon";
+    if (/^(VIR|VIREMENT|VRT)/.test(l)) return amount >= 0 ? "depot" : "retrait";
+    if (/FRAIS|COTISATION|COMMISSION|DROITS? DE GARDE|TAXE|TTF|INTERETS? DEBITEURS/.test(l)) return "frais";
+    return "autre";
+  }
+  // ancien format (jusqu'à janvier 2026) : « RELEVE COMPTE ESPECES : JUILLET 2025 »
+  function parsePeaCash(pages) {
+    const out = { kind: "pea_cash", account: "PEA", rows: [], opening: null, closing: null, period: null, warnings: [] };
+    let cols = null, cur = null, stop = false;
+    for (const pg of pages) {
+      if (stop) break;
+      for (const ln of groupLines(pg)) {
+        const txt = lineText(ln);
+        if (!cols) {
+          const d = ln.find((w) => /^D[ée]bit/i.test(w.str.trim())), c = ln.find((w) => /^Cr[ée]dit/i.test(w.str.trim()));
+          if (d && c) { const q = ln.find((w) => /^Quantit/i.test(w.str.trim())), n = ln.find((w) => /^Nom de la valeur/i.test(w.str.trim())); cols = { deb: d.x + (d.w || 0) / 2, cre: c.x + (c.w || 0) / 2, qty: q ? q.x : 300, name: n ? n.x : 360 }; }
+          continue;
+        }
+        if (/^(Cumul des coupons|Service Client|Boursorama|Adresse du m)/i.test(txt)) { stop = true; break; }
+        const w0 = ln[0] && ln[0].str.trim();
+        if (!(w0 && SG_DATE.test(w0) && ln[0].x < 60)) { if (cur && !/^(P\d+|F\d|AA\d|\d{6})/.test(txt)) cur.detail = (cur.detail ? cur.detail + " " : "") + txt; continue; }
+        const date = dmy(w0), a = amountOn(ln.filter((w) => w.x > cols.name + 60), cols.deb, cols.cre);
+        if (/ANCIEN SOLDE/i.test(txt)) { if (a) out.opening = { date, solde: a.signed }; continue; }
+        if (/NOUVEAU SOLDE/i.test(txt)) { if (a) out.closing = { date, solde: a.signed }; continue; }
+        if (!a) continue;
+        const label = ln.filter((w) => w !== ln[0] && w.x < cols.qty - 15).map((w) => w.str.trim()).join(" ").trim();
+        const qw = ln.find((w) => w.x >= cols.qty - 25 && w.x < cols.name - 4 && /^\d+(,\d+)?$/.test(w.str.trim()));
+        const name = ln.filter((w) => w.x >= cols.name - 25 && w !== qw && !isAmt(w.str) && w.x < cols.deb - 40).map((w) => w.str.trim()).join(" ").trim();
+        cur = { date, label, qty: qw ? frNum(qw.str) : null, name, amount: a.signed, kind: peaCashKind(label, a.signed) };
+        out.rows.push(cur);
+      }
+    }
+    return peaCashFinish(out);
+  }
+  // nouveau format (depuis février 2026) : « Extrait de votre compte » du compte à vue P.E.A.
+  function parsePeaCash2(pages) {
+    const cc = parseBoursoCC(pages);
+    const out = { kind: "pea_cash", account: "PEA", rows: [], opening: cc.opening, closing: cc.closing, period: cc.period, warnings: cc.warnings || [] };
+    const full = pages.map((pg) => groupLines(pg).map(lineText).join("\n")).join("\n"), pm = full.match(/Du (\d{2}\/\d{2}\/\d{4}) au (\d{2}\/\d{2}\/\d{4})/i);
+    if (pm) { out.period = { from: dmy(pm[1]), to: dmy(pm[2]) }; if (out.closing) out.closing = { ...out.closing, date: out.period.to }; }
+    for (const t of cc.txs) {
+      const label = String(t.raw || t.party || "").split(" · ")[0].trim();
+      const m = label.match(/^(?:ACHAT|VENTE)\S*(?:\s+COMPTANT)?\s+(\d+(?:,\d+)?)\s+(.+?)(?:\s+\d{2}\/\d{2}\/\d{4})?$/i);
+      const det = String(t.raw || ""), nm = det.match(/Nom de la valeur\s*:\s*([^·]+)/i), qm = det.match(/Quantit[ée]\s*:\s*([\d\s.,]+)/i);
+      const kind = peaCashKind(label, t.amount);
+      // le sens se déduit de l'opération (les colonnes Débit / Crédit de ce relevé sont mal alignées)
+      const amt = kind === "achat" || kind === "frais" ? -Math.abs(t.amount) : kind === "vente" || kind === "coupon" || kind === "reprise" ? Math.abs(t.amount) : t.amount;
+      out.rows.push({ date: t.date, label, qty: qm ? frNum(qm[1]) : m ? frNum(m[1]) : null, name: nm ? nm[1].trim() : m ? m[2].trim() : "", amount: amt, kind: peaCashKind(label, amt), detail: t.raw });
+    }
+    return peaCashFinish(out);
+  }
+  function peaCashFinish(out) {
+    if (!out.period) {
+      const ds = out.rows.map((r) => r.date).sort();
+      const from = out.opening ? isoAdd(out.opening.date, 1) : ds[0], to = out.closing ? out.closing.date : ds[ds.length - 1];
+      if (from && to) out.period = { from, to };
+    }
+    if (out.opening && out.closing) {
+      const s = out.rows.reduce((a, r) => a + r.amount, 0);
+      out.check = { ok: Math.abs(r2(out.opening.solde + s) - out.closing.solde) < 0.005, computed: r2(out.opening.solde + s), printed: out.closing.solde };
+    }
+    if (!out.rows.length && !out.closing) out.error = "Relevé espèces PEA illisible.";
+    return out;
+  }
+  // relevé titres : quantités, cours, valorisation et prix de revient de chaque ligne
+  function parsePeaTitres(pages) {
+    const out = { kind: "pea_titres", account: "PEA", date: null, lines: [], cash: null, total: null, warnings: [] };
+    for (const pg of pages) for (const ln of groupLines(pg)) {
+      const txt = lineText(ln); let m;
+      if (!out.date && (m = txt.match(/Valoris[ée] au (\d{2}\/\d{2}\/\d{4})/i))) out.date = dmy(m[1]);
+      if ((m = txt.match(/SOLDE ESPECES[^\d-]*(-?[\d\s.,]+?)\s*EUR/i))) out.cash = frNum(m[1]);
+      if ((m = txt.match(/TOTAL DU PORTEFEUILLE\s+(-?[\d\s.,]+?)\s*EUR/i))) out.total = frNum(m[1]);
+      const iw = ln.findIndex((w) => ISIN_RE.test(w.str));
+      if (iw < 0) continue;
+      const nw = ln[iw], isin = nw.str.match(ISIN_RE)[1], name = nw.str.replace(ISIN_RE, "").trim();
+      const qw = ln.slice(0, iw).reverse().find((w) => /^\d+(,\d+)?$/.test(w.str.trim().replace(/\s/g, "")));
+      const nums = ln.slice(iw + 1).filter((w) => /^-?[\d\s. ]*\d,\d+$/.test(w.str.trim())).map((w) => frNum(w.str));
+      if (!qw || nums.length < 2) continue;
+      out.lines.push({ isin, name, qty: frNum(qw.str.replace(/\s/g, "")), price: nums[0], value: nums[1], pru: nums.length >= 4 ? nums[3] : null });
+    }
+    if (!out.date || !out.lines.length && out.total == null) out.error = "Relevé titres PEA illisible.";
+    return out;
+  }
+  // relevé des coupons et dividendes
+  function parsePeaCoupons(pages) {
+    const out = { kind: "pea_coupons", account: "PEA", rows: [], warnings: [] };
+    for (const pg of pages) for (const ln of groupLines(pg)) {
+      const w0 = ln[0] && ln[0].str.trim();
+      if (!(w0 && SG_DATE.test(w0) && ln[0].x < 60)) continue;
+      const iw = ln.findIndex((w) => ISIN_RE.test(w.str)); if (iw < 0) continue;
+      const nw = ln[iw], qw = ln.slice(1, iw).find((w) => /^\d+(,\d+)?$/.test(w.str.trim()));
+      const nums = ln.slice(iw + 1).filter((w) => isAmt(w.str)).map((w) => frNum(w.str));
+      if (!nums.length) continue;
+      const gross = nums[0], net = nums[nums.length - 1];
+      out.rows.push({ date: dmy(w0), isin: nw.str.match(ISIN_RE)[1], name: nw.str.replace(ISIN_RE, "").trim(), qty: qw ? frNum(qw.str) : null, gross, net, tax: r2(Math.max(0, gross - net)) });
+    }
+    if (!out.rows.length) out.error = "Aucun coupon lisible dans ce relevé.";
+    return out;
+  }
+  // relevé annuel de frais (MiFID II)
+  function parsePeaFrais(pages) {
+    const all = pages.map((pg) => groupLines(pg).map(lineText).join("\n")).join("\n");
+    const amt = (re) => { const m = all.match(re); if (!m) return 0; return /^-$/.test(m[1].trim()) ? 0 : frNum(m[1]); };
+    const y = all.match(/RELEV[ÉE] ANNUEL DE FRAIS\s*:\s*(\d{4})/i);
+    const out = { kind: "pea_frais", account: "PEA", year: y ? +y[1] : null, warnings: [] };
+    out.negociation = amt(/Frais de n[ée]gociation BoursoBank\s+([\d\s.,]+|-)/i);
+    out.taxes = amt(/Montant total des taxes li[ée]es aux\s+([\d\s.,]+|-)/i);
+    out.produits = amt(/FRAIS LI[ÉE]S AUX PRODUITS[^\n]*\n[^\n]*MONTANT EN EUROS[^\n]*\n\s*([\d\s.,]+|-)/i);
+    out.total = amt(/\nTOTAL\s+([\d\s.,]+)/);
+    out.courtageActions = amt(/ACTIONS \(France[^\n]*\n(?:[^\n]*\n){0,3}?\s*Courtage\s+([\d\s.,]+|-)/i);
+    out.courtageETF = amt(/\nETFS?\n(?:[^\n]*\n){0,3}?\s*Courtage\s+([\d\s.,]+|-)/i);
+    if (!out.year) out.error = "Relevé annuel de frais illisible.";
+    return out;
   }
 
   // ---------- BoursoBank : relevé de compte courant ----------
@@ -798,6 +1139,11 @@
     if (kind === "sg") return parseSG(pages);
     if (kind === "revolut") return parseRevolut(pages);
     if (kind === "bourse") return parseBourso(pages);
+    if (kind === "pea_titres") return parsePeaTitres(pages);
+    if (kind === "pea_coupons") return parsePeaCoupons(pages);
+    if (kind === "pea_frais") return parsePeaFrais(pages);
+    if (kind === "pea_cash") return parsePeaCash(pages);
+    if (kind === "pea_cash2") return parsePeaCash2(pages);
     if (kind === "boursobank") return parseBoursoCC(pages);
     if (kind === "ca") return parseCA(pages);
     if (kind === "bpce") return parseBpcePdf(pages);
@@ -1319,8 +1665,13 @@
     // autres actifs : dernière valorisation connue + flux suivis depuis
     const assets = data.assets;
     const assetSeries = {}, backFrom = {};
+    // le PEA se calcule à partir des documents BoursoBank quand il y en a (positions au dernier cours connu + espèces)
+    const PFd = data.portfolio && ((data.portfolio.orders || []).length || (data.portfolio.cashStm || []).length || (data.portfolio.snaps || []).length) ? computePortfolio(data) : null;
+    const pfAsset = (data.portfolio && data.portfolio.asset) || "pea";
+    const pfSeries = PFd && PFd.hasData && assets.some((a) => a.id === pfAsset) ? PFd.valueOn(days) : null;
     for (const a of assets) {
       if (a.fromStatements) continue;
+      if (pfSeries && a.id === pfAsset) { assetSeries[a.id] = pfSeries.map((v, i) => (a.closed && days[i] >= a.closed ? 0 : v)); continue; }
       const vals = data.valuations.filter((v) => v.asset === a.id).sort((x, y) => (x.date < y.date ? -1 : 1));
       const flows = {};
       for (const t of data.tx) if (t.cp === a.id && t.type === "epargne") flows[t.date] = r2((flows[t.date] || 0) - t.amount);
@@ -1363,10 +1714,11 @@
       const vals = data.valuations.filter((v) => v.asset === a.id).sort((x, y) => (x.date < y.date ? -1 : 1));
       const lastVal = vals[vals.length - 1] || null;
       const flowsSince = data.tx.filter((t) => t.cp === a.id && t.type === "epargne" && (!lastVal || t.date > lastVal.date)).reduce((s, t) => s - t.amount, 0);
-      const used = assetUsed(data, a.id);
+      const pfAuto = !!(pfSeries && a.id === pfAsset);
+      const used = assetUsed(data, a.id) || pfAuto;
       // un compte pré-rempli jamais servi reste caché : on ne voit que ses vrais comptes
       const hidden = !a.user && !used && !(a.fromStatements && Math.abs(value || 0) > 0.004);
-      return { ...a, value: r2(value || 0), lastVal, flowsSince: r2(flowsSince), used, hidden, backFrom: backFrom[a.id] || null };
+      return { ...a, value: r2(value || 0), lastVal, flowsSince: r2(flowsSince), used, hidden, backFrom: backFrom[a.id] || null, pfAuto };
     });
 
     // contrôles : solde calculé vs solde imprimé
@@ -1478,7 +1830,7 @@
 
   const api = {
     changeStart, assetUsed, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, ASSET_KINDS_USER,
-    portfolio, importOrder, computePortfolio, setStartPosition, KNOWN_TICKERS,
+    portfolio, importOrder, importPea, addAdjust, delAdjust, xirr, computePortfolio, setStartPosition, KNOWN_TICKERS,
     TYPES, TYPE_LABEL, BANKS, BANK_SHORT, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,
     DEFAULT_FAMILIES, DEFAULT_CATEGORIES, cats, fams, famOf, famInfo, catInfo, knownCat,
     addCategory, renameCategory, mergeCategory, moveCategory, addFamily, renameFamily, deleteFamily, migrate,

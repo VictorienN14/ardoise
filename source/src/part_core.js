@@ -349,12 +349,24 @@ async function importFiles(files) {
     try {
       if (!parsed.kind) { reports.push({ file: f.name, error: parsed.error }); continue; }
       if (parsed.kind === "bourse") { if (parsed.error) { reports.push({ file: f.name, error: parsed.error }); continue; } reports.push(E.importOrder(data, parsed, f.name)); continue; }
+      if (/^pea_/.test(parsed.kind)) { if (parsed.error) { reports.push({ file: f.name, error: parsed.error }); continue; } reports.push(E.importPea(data, parsed, f.name)); continue; }
       reports.push(E.importParsed(data, parsed, f.name));
     } catch (e) { reports.push({ file: f.name, error: "Lecture impossible (" + e.message + ")." }); }
   }
   recompute(); markDirty(); render();
   const startNote = autoStart ? `<p class="soft" style="margin:0 0 8px">Début du suivi fixé au <b>${esc(dFR(autoStart))}</b> d'après tes relevés. Chaque compte importé est couvert depuis cette date ; les opérations plus anciennes sont comptées « hors suivi ».</p>` : "";
-  const html = reports.map((r) => {
+  // documents du PEA : un seul résumé, même pour des dizaines de fichiers
+  const isPf = (r) => !r.error && (r.kind === "bourse" || /^pea_/.test(r.kind || ""));
+  const pf = reports.filter(isPf);
+  const pfHtml = (() => {
+    if (!pf.length) return "";
+    const n = (k) => pf.filter((r) => r.kind === k), cnt = (k) => n(k).length, nw = (k) => n(k).filter((r) => r.added).length;
+    const parts = [["bourse", "avis d'opéré"], ["pea_cash", "relevés espèces"], ["pea_titres", "relevés titres"], ["pea_coupons", "relevés de coupons"], ["pea_frais", "relevés annuels de frais"]]
+      .filter(([k]) => cnt(k)).map(([k, l]) => `<li><b>${cnt(k)}</b> ${l}${nw(k) < cnt(k) ? ` <span class="muted">(${cnt(k) - nw(k)} déjà importé${cnt(k) - nw(k) > 1 ? "s" : ""})</span>` : ""}</li>`).join("");
+    const ko = n("pea_cash").filter((r) => r.check && !r.check.ok);
+    return `<div class="rep"><div class="t">PEA · ${pf.length} document${pf.length > 1 ? "s" : ""}</div><ul style="margin:4px 0;padding-left:18px">${parts}</ul>${ko.length ? `<div class="neg">✕ ${ko.length} relevé${ko.length > 1 ? "s" : ""} espèces déséquilibré${ko.length > 1 ? "s" : ""} : ${ko.map((r) => esc(r.file)).join(", ")}</div>` : n("pea_cash").length ? `<span class="st ok">✓ Relevés espèces équilibrés au centime</span>` : ""}</div>`;
+  })();
+  const html = pfHtml + reports.filter((r) => !isPf(r)).map((r) => {
     if (r.error) return `<div class="rep"><div class="t">${esc(r.file)}</div><div class="neg">${esc(r.error)}</div></div>`;
     if (r.kind === "bourse") { const o = r.order; return `<div class="rep"><div class="t">Avis d'opéré · ${esc(o.account)} · ${o.side === "achat" ? "achat" : "vente"} de ${esc(String(o.qty).replace(".", ","))} ${esc(o.name)}</div><div>${esc(dFR(o.date))} à ${esc(eur(o.price))} · net ${esc(eur(o.net))}${o.commission || o.frais ? ` dont ${esc(eur(o.commission + o.frais))} de frais` : ""}</div><div class="${r.dup ? "muted" : "pos"}">${r.dup ? "Déjà importé (ignoré)" : "Ajouté au portefeuille"}</div></div>`; }
     const ck = r.check ? (r.check.ok ? `<span class="st ok">✓ Relevé équilibré au centime · solde ${esc(eur(r.check.printed))}</span>` : `<span class="st ko">✕ Écart : calculé ${esc(eur(r.check.computed))}, relevé ${esc(eur(r.check.printed))}</span>`) : "";
@@ -363,8 +375,8 @@ async function importFiles(files) {
       ${ck}${r.warnings.map((w) => `<div class="muted">${esc(w)}</div>`).join("")}<div class="muted">${esc(r.file)}</div></div>`;
   }).join("");
   const added = reports.filter((r) => r.added).map((r) => r.id);
-  const nNew = reports.filter((r) => r.kind !== "bourse").reduce((s, r) => s + (r.added || 0), 0);
-  if (!nNew && reports.some((r) => r.kind === "bourse" && r.added)) { dialog("Import terminé", html, [{ label: "Fermer" }, { label: "Voir le portefeuille", primary: true, fn: () => go("bourse") }]); return; }
+  const nNew = reports.filter((r) => !isPf(r)).reduce((s, r) => s + (r.added || 0), 0);
+  if (!nNew && pf.length) { dialog("Import terminé", html, [{ label: "Fermer" }, { label: "Voir le portefeuille", primary: true, fn: () => go("bourse") }]); return; }
   dialog("Import terminé", startNote + html + (nNew ? `<p class="soft">${nNew} nouvelle${nNew > 1 ? "s" : ""} opération${nNew > 1 ? "s" : ""} à vérifier.</p>` : ""), nNew ? [{ label: "Fermer" }, { label: "Vérifier les nouvelles opérations", primary: true, fn: () => { ui.f = { ...emptyFilter(), srcs: added }; go("ops"); } }] : undefined);
 }
 /* ---------------------------------------------------------------- apparence (jour / nuit), propre à chaque appareil */

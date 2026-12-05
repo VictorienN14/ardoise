@@ -1,97 +1,144 @@
-/* ---------------------------------------------------------------- bourse */
-const ACC_ASSET = { PEA: "pea", "PEA-PME": "pea", CTO: "revolut-titres" };
+/* ---------------------------------------------------------------- bourse (PEA BoursoBank) */
+const pct = (v, d = 1) => (v == null || !isFinite(v) ? "–" : (v >= 0 ? "+" : "") + (v * 100).toFixed(d).replace(".", ",") + " %");
+const qtyFR = (q) => String(Math.round(q * 1e4) / 1e4).replace(".", ",");
+const mult = (m) => (m == null || !isFinite(m) ? "–" : "× " + m.toFixed(2).replace(".", ","));
+const tone = (v) => (v == null ? "" : v >= 0 ? "pos" : "neg");
 function lineLinks(p) {
+  if (/^NOM:/.test(p.isin)) return "";
   const nm = encodeURIComponent(p.line.name || p.name);
-  const fiche = p.line.kind === "ETF" ? `https://www.justetf.com/fr/etf-profile.html?isin=${p.isin}` : `https://www.google.com/finance/quote/${(p.line.ticker || "").replace(/\.PA$/, "")}:EPA`;
+  const fiche = p.line.kind === "ETF" ? `https://www.justetf.com/fr/etf-profile.html?isin=${p.isin}` : `https://www.boursorama.com/recherche/?query=${p.isin}`;
   return `<span class="links"><a href="${fiche}" target="_blank" rel="noopener">Fiche</a><a href="https://news.google.com/search?q=${nm}&hl=fr&gl=FR&ceid=FR:fr" target="_blank" rel="noopener">Actualités</a></span>`;
-}
-function divInfo(p) {
-  if (p.line.kind === "ETF" && p.line.acc !== false) return `<span class="muted">capitalisant</span>`;
-  const d = p.line.divs;
-  if (!d || !d.length) return `<span class="muted">—</span>`;
-  const last = d[d.length - 1];
-  const next = E.util.isoAdd(last.date, 365);
-  return `${esc(eur(last.value))} <span class="muted">ex ${esc(dFR(last.date))}</span><div class="sub">prochain vers ${esc(new Date(next + "T12:00:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" }))}</div>`;
 }
 function renderBourse(main) {
   const P = E.portfolio(data), PF = E.computePortfolio(data), T = PF.totals;
   const key = (data.settings.market || {}).key || "";
-  const accounts = [...new Set([...PF.list.map((p) => p.account)])];
-  const cash = P.cash || {};
-  const weights = PF.open.filter((p) => p.value != null);
-  if (!P.orders.length && !P.start.length) {
-    main.innerHTML = `<section class="panel pad empty"><h2>Ton portefeuille</h2><p>Dépose tes avis d'opéré BoursoBank (PDF) avec « Importer » ou par glisser-déposer : Ardoise en déduit tes positions, ton prix de revient et tes plus-values.</p></section>`;
+  if (!PF.hasData) {
+    main.innerHTML = `<section class="panel pad empty"><h2>Ton PEA</h2><p>Dépose tes documents BoursoBank avec « Importer » ; tu peux sélectionner tout ton dossier d'un coup :</p>
+      <ul class="soft" style="text-align:left;max-width:520px;margin:8px auto"><li>avis d'opéré (achats et ventes) ;</li><li>relevés espèces (versements, coupons, frais) ;</li><li>relevés titres (quantités et cours en fin de mois) ;</li><li>relevés de coupons et relevés annuels de frais.</li></ul>
+      <p class="soft">Ardoise en déduit tes positions, ton prix de revient, tes plus-values, dividendes, frais et ton rendement. Tout est lu sur ton appareil.</p></section>`;
     return;
   }
+  // un même écart répété sur les relevés suivants ne se corrige qu'une fois
+  const seenFix = new Set();
+  for (const c of PF.checks) for (const r of c.rows) { const k = r.isin + "|" + (r.expected - r.computed); r.repeat = seenFix.has(k); seenFix.add(k); }
+  const ko = PF.checks.filter((c) => !c.ok && c.rows.some((r) => !r.repeat) || c.cashOk === false), stmKo = PF.stmChecks.filter((s) => !s.ok || s.hole);
+  const asOf = T.cashDate || PF.list.map((p) => p.priceDate).filter(Boolean).sort().pop();
+  const years = PF.byYear;
   main.innerHTML = `
-    ${T.missing.length ? `<div class="alert"><span>⚠</span><div><b>Positions de départ manquantes.</b> Tu as vendu ${T.missing.map((p) => `${esc(String(p.missing))} ${esc(p.name)}`).join(" et ")} sans qu'Ardoise connaisse leur achat (antérieur au suivi). Indique ce que tu détenais au ${esc(dFR(E.util.isoAdd(data.startDate, -1)))} pour calculer tes plus-values.
-      <div class="row" style="margin-top:8px">${T.missing.map((p) => `<button class="btn small" data-start="${esc(p.account + "|" + p.isin)}" type="button">Renseigner ${esc(p.name)}</button>`).join("")}</div></div></div>` : ""}
-    <section class="ledger">
-      <div><div class="k">Valeur des positions</div><div class="v num">${esc(eur0(T.value))}</div><div class="s">${T.unpriced ? `${T.unpriced} ligne${T.unpriced > 1 ? "s" : ""} sans cours` : "toutes les lignes ont un cours"}</div></div>
-      <div><div class="k">Investi (prix de revient)</div><div class="v num">${esc(eur0(T.cost))}</div><div class="s">frais d'achat inclus</div></div>
-      <div><div class="k">Plus-value latente</div><div class="v num ${T.latent >= 0 ? "pos" : "neg"}">${esc(signed(T.latent).replace(/,\d\d/, ""))}</div><div class="s">${T.cost ? (T.latent >= 0 ? "+" : "") + ((T.latent / Math.max(1, T.cost - (PF.open.filter((p) => p.value == null).reduce((s, p) => s + p.cost, 0)))) * 100).toFixed(1).replace(".", ",") + " % sur les lignes cotées" : ""}</div></div>
-      <div><div class="k">Plus-values réalisées</div><div class="v num ${T.realized >= 0 ? "pos" : "neg"}">${esc(signed(T.realized).replace(/,\d\d/, ""))}</div><div class="s">ventes depuis le ${esc(dFR(data.startDate))}</div></div>
+    ${subHead("Mon PEA", `BoursoBank · ${PF.first ? "depuis le " + esc(dFR(PF.first)) : ""}`)}
+    ${ko.length || stmKo.length ? `<button class="alert linkish" id="toChecks" type="button"><span>⚠</span><div><b>Contrôle : ${ko.length + stmKo.length} point${ko.length + stmKo.length > 1 ? "s" : ""} à regarder.</b> ${ko.length ? "Des quantités ne collent pas avec un relevé titres" : "Un relevé espèces manque ou ne tombe pas juste"} : les chiffres de la ligne concernée peuvent être faux. Voir le détail ›</div></button>` : ""}
+    <section class="ledger six">
+      <div><div class="k">Valeur du PEA</div><div class="v num big">${esc(eur0(T.value))}</div><div class="s">${T.cash != null ? `dont ${esc(eur0(T.cash))} d'espèces` : "positions seules"}${T.unpriced ? ` · ${T.unpriced} ligne${T.unpriced > 1 ? "s" : ""} sans cours` : ""}</div></div>
+      <div><div class="k">Investi</div><div class="v num">${esc(eur0(T.hasCash ? T.netDeposits : T.cost))}</div><div class="s">${T.hasCash ? "versements nets" + (T.initCash || T.departCost ? ", avec l'existant au départ" : "") : "prix de revient des lignes"}</div></div>
+      <div><div class="k">Gain total</div><div class="v num ${tone(T.gain)}">${esc(signed(T.gain).replace(/,\d\d/, ""))}</div><div class="s">${T.gainPct != null ? pct(T.gainPct) + " sur l'investi" : "réalisé + latent + dividendes"}</div></div>
+      <div><div class="k">Rendement annuel (TRI)</div><div class="v num ${tone(T.tri)}">${T.tri != null ? pct(T.tri) : "–"}</div><div class="s">${T.tri != null ? "tient compte des dates de chaque versement" : T.unpriced ? "il manque le cours d'une ligne" : "pas encore calculable"}</div></div>
+      <div><div class="k">Dividendes perçus</div><div class="v num">${esc(eur0(T.dividends))}</div><div class="s">nets, depuis le début</div></div>
+      <div><div class="k">Frais payés</div><div class="v num">${esc(eur0(T.fees))}</div><div class="s">courtage et taxes${T.accountFees ? ", frais du compte" : ""}${T.productFees ? ` · + ${esc(eur0(T.productFees))} de frais d'ETF` : ""}</div></div>
     </section>
+    ${PF.series.length > 1 ? `<section class="panel pad" style="margin-top:14px"><div class="chart-head"><div><div class="ttl"><h2>Valeur et sommes investies</h2>${IBTN}</div><div class="sub">Fin de chaque mois${asOf ? " · dernier point au " + esc(dFR(asOf)) : ""}</div><div class="sub infotxt" hidden>La valeur compte chaque ligne au dernier cours connu à cette date (avis d'opéré, relevé titres ou cours saisi) plus les espèces. L'écart entre les deux courbes, c'est ton gain.</div></div>
+      <div class="legend"><span><i style="background:var(--c1)"></i>Valeur du PEA</span><span><i class="dash"></i>Investi</span></div></div>
+      <div class="chart" id="pfChart" style="height:240px"></div></section>` : ""}
     <section class="panel pad" style="margin-top:14px">
-      <div class="chart-head"><div><div class="ttl"><h2>Mes positions</h2>${IBTN}</div><div class="sub">${(() => { const d = PF.open.map((p) => p.priceDate).filter(Boolean).sort().pop(); return d ? "Cours du " + esc(dFR(d.slice(0, 10))) : "Aucun cours pour l'instant"; })()} </div><div class="sub infotxt" hidden>Cours modifiable à la main dans le tableau, ou mis à jour automatiquement avec une clé gratuite.</div></div>
-        <div class="row"><button class="btn small" id="mkSet" type="button">${key ? "Clé de cours : configurée" : "Configurer les cours automatiques"}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button">Actualiser les cours</button>` : ""}</div></div>
-      <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Compte</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- value</th><th>Poids</th><th>Dividende</th><th>Code</th></tr></thead><tbody>
-      ${PF.list.filter((p) => p.qty > 1e-9).map((p) => `<tr>
-        <td><div class="opcell"><span class="av sm" style="--fc:var(${p.line.kind === "ETF" ? "--c7" : "--c1"})">${ic(p.line.kind === "ETF" ? "piggy" : "tag")}</span><div><span class="nm">${esc(p.name)}</span><div class="sub">${esc(p.line.kind || "")} · ${esc(p.isin)}${lineLinks(p)}</div></div></div></td>
-        <td>${esc(p.account)}</td><td>${esc(String(p.qty).replace(".", ","))}</td><td>${p.pru != null ? esc(eur(p.pru)) : "–"}</td>
-        <td><input type="number" step="0.001" inputmode="decimal" data-price="${esc(p.isin)}" value="${p.price != null ? p.price : ""}" placeholder="cours" aria-label="Cours de ${esc(p.name)}"></td>
+      <div class="chart-head"><div><div class="ttl"><h2>Lignes en portefeuille</h2>${IBTN}</div><div class="sub">Touche une ligne pour son détail</div><div class="sub infotxt" hidden>Le prix de revient inclut les frais d'achat. Le rendement total additionne plus-value latente, plus-values réalisées et dividendes, rapportés à tout ce que tu as investi dans la ligne. Le multiple compare ce que la ligne t'a rendu ou vaut à ce que tu y as mis. Cours : modifiable à la main, ou automatique avec une clé EODHD.</div></div>
+        <div class="row"><button class="btn small" id="mkSet" type="button">${key ? "Cours automatiques : activés" : "Cours automatiques"}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button">Actualiser les cours</button>` : ""}</div></div>
+      <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- latente</th><th>Dividendes</th><th>Rendement total</th><th>TRI</th></tr></thead><tbody>
+      ${PF.open.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}">
+        <td><div class="opcell"><span class="av sm" style="--fc:var(${p.line.kind === "ETF" ? "--c7" : "--c1"})">${ic(p.line.kind === "ETF" ? "piggy" : "tag")}</span><div><span class="nm">${esc(p.name)}</span><div class="sub">${esc(p.line.kind || "")}${/^NOM:/.test(p.isin) ? " · ISIN inconnu" : " · " + esc(p.isin)}${lineLinks(p)}</div></div></div></td>
+        <td>${esc(qtyFR(p.qty))}</td><td>${p.pru != null ? esc(eur(p.pru)) : "–"}</td>
+        <td><input type="number" step="0.001" inputmode="decimal" data-price="${esc(p.isin)}" value="${p.price != null ? p.price : ""}" placeholder="cours" aria-label="Cours de ${esc(p.name)}"><div class="sub">${p.priceDate ? esc(dFR(p.priceDate.slice(0, 10))) + " · " + esc(p.priceSrc || "") : "aucun cours"}</div></td>
         <td><b>${p.value != null ? esc(eur(p.value)) : "–"}</b></td>
-        <td class="${p.latent == null ? "" : p.latent >= 0 ? "pos" : "neg"}">${p.latent != null ? esc(signed(p.latent)) + `<div class="sub">${(p.latent >= 0 ? "+" : "") + ((p.latent / p.cost) * 100).toFixed(1).replace(".", ",")} %</div>` : "–"}</td>
-        <td>${p.value != null && T.value ? Math.round((p.value / T.value) * 100) + " %" : "–"}</td>
-        <td>${divInfo(p)}</td>
-        <td><input class="tk" data-ticker="${esc(p.isin)}" value="${esc(p.line.ticker || "")}" placeholder="ex. SAN.PA" aria-label="Code de cotation"></td></tr>`).join("") || `<tr><td colspan="10" class="muted">Aucune position ouverte.</td></tr>`}
+        <td class="${tone(p.latent)}">${p.latent != null ? esc(signed(p.latent)) + `<div class="sub">${pct(p.cost ? p.latent / p.cost : null)}</div>` : "–"}</td>
+        <td>${p.dividends ? esc(eur(p.dividends)) : "–"}</td>
+        <td class="${tone(p.gain)}">${p.gain != null ? esc(signed(p.gain)) + `<div class="sub">${pct(p.ret)}</div>` : "–"}</td>
+        <td class="${tone(p.tri)}">${pct(p.tri)}</td></tr>
+        ${ui.pfOpen === p.isin ? `<tr class="pfdet"><td colspan="9">${lineDetail(p)}</td></tr>` : ""}`).join("") || `<tr><td colspan="9" class="muted">Aucune position ouverte.</td></tr>`}
       </tbody></table></div>
     </section>
-    <div class="grid" style="margin-top:14px">
-      <section class="panel pad"><h2>Historique des ordres</h2><div class="tablewrap" style="margin-top:8px"><table class="pf stack" style="min-width:640px"><thead><tr><th>Valeur</th><th>Date</th><th>Sens</th><th>Quantité</th><th>Cours</th><th>Frais</th><th>Net</th><th>Plus-value</th></tr></thead><tbody>
-        ${P.orders.slice().reverse().map((o) => `<tr><td>${esc(o.name)}<div class="sub">${esc(o.account)} · ${esc(o.broker || "")}</div></td><td>${esc(dFR(o.date))}</td><td><span class="side ${o.side === "achat" ? "a" : "v"}">${o.side}</span></td><td>${esc(String(o.qty).replace(".", ","))}</td><td>${esc(eur(o.price))}</td><td>${esc(eur(o.commission + o.frais))}</td><td>${esc(eur(o.net))}</td><td class="${o.realized == null ? "muted" : o.realized >= 0 ? "pos" : "neg"}">${o.side === "vente" ? (o.realized == null ? "achat inconnu" : esc(signed(o.realized))) : ""}</td></tr>`).join("")}
-        ${P.start.map((s) => `<tr><td>${esc(s.name)}<div class="sub">${esc(s.account)} · position de départ</div></td><td>${esc(dFR(s.date))}</td><td><span class="side a">départ</span></td><td>${esc(String(s.qty).replace(".", ","))}</td><td>${esc(eur(s.pru))}</td><td></td><td>${esc(eur(s.qty * s.pru))}</td><td><button class="btn ghost small" data-start="${esc(s.account + "|" + s.isin)}" type="button">Modifier</button></td></tr>`).join("")}
+    ${PF.closed.length ? `<section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Lignes soldées</h2></div>
+      <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Détention</th><th>Investi</th><th>Récupéré</th><th>Dividendes</th><th>Frais</th><th>Plus-value</th><th>Multiple</th><th>TRI</th></tr></thead><tbody>
+      ${PF.closed.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}"><td><span class="nm">${esc(p.name)}</span><div class="sub">${p.buys} achat${p.buys > 1 ? "s" : ""} · ${p.sells} vente${p.sells > 1 ? "s" : ""}</div></td>
+        <td>${esc(dFR(p.first))}<div class="sub">→ ${esc(dFR(p.last))}</div></td><td>${esc(eur(p.invested))}</td><td>${esc(eur(p.proceeds))}</td><td>${p.dividends ? esc(eur(p.dividends)) : "–"}</td><td>${esc(eur(p.fees))}${p.feesUnknown ? `<div class="sub">${p.feesUnknown} sans avis</div>` : ""}</td>
+        <td class="${tone(p.realized)}">${esc(signed(p.realized))}</td><td>${mult(p.multiple)}</td><td class="${tone(p.tri)}">${pct(p.tri)}</td></tr>
+        ${ui.pfOpen === p.isin ? `<tr class="pfdet"><td colspan="9">${lineDetail(p)}</td></tr>` : ""}`).join("")}
+      </tbody></table></div></section>` : ""}
+    <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Par année</h2>${IBTN}</div><div class="sub infotxt" hidden>Courtage et taxe sur les transactions (TTF) viennent de tes avis d'opéré ; les frais du compte de tes relevés espèces. Les frais d'ETF ne sont pas prélevés : ils sont déjà dans le cours de l'ETF, BoursoBank les indique dans le relevé annuel de frais.</div>
+      <div class="tablewrap"><table class="ftab stack"><thead><tr><th>Année</th><th>Versé</th><th>Dividendes</th><th>Courtage</th><th>TTF</th><th>Frais du compte</th><th>Frais d'ETF</th><th>Total frais</th></tr></thead><tbody>
+      ${years.map((y) => { const tot = y.courtage + y.ttf + y.compte + y.produits; return `<tr><td><b>${esc(y.year)}</b>${y.stmt ? `<div class="sub">relevé BoursoBank : ${esc(eur(y.stmt.total))}</div>` : ""}</td><td>${y.invested ? esc(eur(y.invested)) : "–"}</td><td>${y.dividends ? esc(eur(y.dividends)) : "–"}</td><td>${esc(eur(y.courtage))}</td><td>${esc(eur(y.ttf))}</td><td>${y.compte ? esc(eur(y.compte)) : "–"}</td><td>${y.produits ? esc(eur(y.produits)) : "–"}</td><td><b>${esc(eur(tot))}</b></td></tr>`; }).join("")}
       </tbody></table></div></section>
-      <section class="panel pad"><h2>Répartition</h2><div class="sub">Par ligne, sur la valeur cotée</div>
-        ${weights.length ? `<div class="mix" style="height:14px">${weights.map((p, i) => `<i style="width:${(p.value / T.value) * 100}%;background:var(--c${[1, 7, 3, 2, 4, 5, 6][i % 7]})" title="${esc(p.name)}"></i>`).join("")}</div><div class="famlist">${weights.map((p, i) => `<div class="fam-i"><span class="famdot" style="background:var(--c${[1, 7, 3, 2, 4, 5, 6][i % 7]})"></span><span>${esc(p.name)}</span><span class="v">${esc(eur0(p.value))}</span><span class="p">${Math.round((p.value / T.value) * 100)} %</span></div>`).join("")}</div>` : `<p class="muted" style="margin-top:10px">Saisis un cours pour chaque ligne pour voir la répartition.</p>`}
-        <h2 style="margin-top:18px">Reporter dans le patrimoine</h2>
-        <p class="sub" style="margin:4px 0 8px">Valeur des positions + espèces non investies, enregistrée comme valorisation du jour.</p>
-        ${accounts.map((a) => { const v = PF.open.filter((p) => p.account === a && p.value != null).reduce((s, p) => s + p.value, 0); return `<div class="row" style="margin-bottom:6px"><b style="min-width:42px">${esc(a)}</b><span class="num">${esc(eur(v))}</span><span class="muted">+ espèces</span><input class="inl" type="number" step="0.01" data-cash="${esc(a)}" value="${cash[a] != null ? cash[a] : ""}" placeholder="0" style="width:100px"><button class="btn small" data-report="${esc(a)}" type="button">Reporter</button></div>`; }).join("")}
-        <label class="check" style="margin-top:6px"><input type="checkbox" id="autoRep"${P.autoReport ? " checked" : ""}> Reporter automatiquement après chaque actualisation des cours</label>
-      </section>
-    </div>`;
-  $$("[data-price]").forEach((i) => (i.onchange = () => { const v = parseFloat(String(i.value).replace(",", ".")); P.lines[i.dataset.price].price = Number.isFinite(v) ? { value: v, date: todayISO(), source: "manuel" } : null; after(); }));
-  $$("[data-ticker]").forEach((i) => (i.onchange = () => { P.lines[i.dataset.ticker].ticker = i.value.trim().toUpperCase(); after("Code de cotation enregistré."); }));
-  $$("[data-cash]").forEach((i) => (i.onchange = () => { P.cash = P.cash || {}; const v = parseFloat(String(i.value).replace(",", ".")); P.cash[i.dataset.cash] = Number.isFinite(v) ? v : 0; markDirty(); }));
-  $$("[data-report]").forEach((b) => (b.onclick = () => reportToPatrimoine(b.dataset.report, true)));
-  $("#autoRep").onchange = (e) => { P.autoReport = e.target.checked; markDirty(); };
-  $$("[data-start]").forEach((b) => (b.onclick = () => startDialog(...b.dataset.start.split("|"))));
+    <section class="panel pad" style="margin-top:14px" id="pfChecks"><div class="ttl"><h2>Contrôle</h2>${IBTN}</div><div class="sub infotxt" hidden>À chaque relevé titres, Ardoise compare les quantités qu'il reconstitue à partir de tes ordres avec celles du relevé, et ton solde espèces calculé avec celui imprimé. Un écart signale un document manquant, des actions gratuites ou des titres détenus avant tes premiers documents.</div>
+      ${PF.checks.length ? PF.checks.map((c) => `<div class="pfchk ${c.ok ? "ok" : "ko"}"><div class="h"><b>Relevé titres du ${esc(dFR(c.date))}</b> ${c.ok ? `<span class="st ok">✓ tout correspond</span>` : `<span class="st ko">${c.rows.length ? c.rows.length + " écart" + (c.rows.length > 1 ? "s" : "") : ""}${c.cashOk === false ? (c.rows.length ? " · " : "") + "espèces" : ""}</span>`}</div>
+        ${c.rows.map((r) => `<div class="r"><span>${esc(r.name)}</span><span class="muted">relevé ${esc(qtyFR(r.expected))} · calculé ${esc(qtyFR(r.computed))}</span>${r.repeat ? `<span class="muted">même écart qu'au relevé précédent</span>` : r.fix ? `<button class="btn small" data-fix="${esc(JSON.stringify({ ...r.fix, isin: r.isin, name: r.name }))}" type="button">Corriger…</button>` : `<span class="muted">${r.computed > r.expected ? "une vente manque (avis ou relevé espèces)" : ""}</span>`}</div>`).join("")}
+        ${c.cashOk === false ? `<div class="r"><span>Espèces</span><span class="muted">relevé ${esc(eur(c.cash))} · calculé ${esc(eur(c.cashComputed))}</span><span class="muted">un relevé espèces manque ?</span></div>` : ""}</div>`).join("") : `<p class="muted">Aucun relevé titres importé : ajoute-en au moins un pour vérifier tes quantités.</p>`}
+      ${PF.stmChecks.filter((s) => !s.ok || s.hole).map((s) => `<div class="pfchk ko"><div class="h"><b>Relevé espèces ${esc(dFR(s.from))} → ${esc(dFR(s.to))}</b> <span class="st ko">${s.hole ? "relevé manquant juste avant" : s.gap ? "solde de départ différent du relevé précédent" : "ne tombe pas juste"}</span></div></div>`).join("")}
+      ${(P.adjust || []).length ? `<h3 style="margin:14px 0 6px;font-size:13px">Corrections ajoutées</h3>${P.adjust.map((a) => `<div class="pfchk"><div class="r"><span>${esc(a.name)}</span><span class="muted">${a.kind === "gratuite" ? "actions gratuites" : "position d'avant tes documents"} · ${esc(qtyFR(a.qty))} au ${esc(dFR(a.date))}${a.cost ? " · " + esc(eur(a.cost)) : ""}</span><button class="btn ghost small" data-unadj="${esc(a.id)}" type="button">Retirer</button></div></div>`).join("")}` : ""}
+    </section>`;
+  $$("[data-price]").forEach((i) => { i.onclick = (e) => e.stopPropagation(); i.onchange = () => { const v = parseFloat(String(i.value).replace(",", ".")), k = i.dataset.price; P.lines[k] = P.lines[k] || { name: k.replace(/^NOM:/, ""), ticker: "", kind: "Action" }; P.lines[k].price = Number.isFinite(v) && v > 0 ? { value: v, date: todayISO(), source: "saisi" } : null; after("Cours enregistré."); }; });
+  $$("[data-pf]").forEach((r) => (r.onclick = (e) => { if (e.target.closest("a,input,button")) return; ui.pfOpen = ui.pfOpen === r.dataset.pf ? null : r.dataset.pf; render(); }));
+  $$("[data-fix]").forEach((b) => (b.onclick = () => fixDialog(JSON.parse(b.dataset.fix))));
+  $$("[data-unadj]").forEach((b) => (b.onclick = () => { E.delAdjust(data, b.dataset.unadj); after("Correction retirée."); }));
+  const tc = $("#toChecks"); if (tc) tc.onclick = () => $("#pfChecks").scrollIntoView({ behavior: "smooth" });
   $("#mkSet").onclick = marketDialog;
   const mr = $("#mkRefresh"); if (mr) mr.onclick = () => refreshMarket(false);
+  if (PF.series.length > 1) drawPfChart(PF.series);
 }
-function reportToPatrimoine(acc, loud) {
-  const PF = E.computePortfolio(data), P = E.portfolio(data);
-  const asset = ACC_ASSET[acc] || "pea";
-  const lines = PF.open.filter((p) => p.account === acc);
-  if (lines.some((p) => p.value == null)) { if (loud) toast("Il manque le cours d'au moins une ligne du " + acc + "."); return false; }
-  const v = Math.round((lines.reduce((s, p) => s + p.value, 0) + ((P.cash || {})[acc] || 0)) * 100) / 100;
-  const d = todayISO() < data.startDate ? data.startDate : todayISO();
-  data.valuations = data.valuations.filter((x) => !(x.asset === asset && x.date === d));
-  data.valuations.push({ asset, date: d, value: v, source: "portefeuille" });
-  recompute(); markDirty(); if (loud) { toast(`${acc} : ${eur(v)} reportés dans le patrimoine au ${dFR(d)}.`); render(); }
-  return true;
+function lineDetail(p) {
+  const evs = p.events.slice().reverse();
+  const lab = { achat: "Achat", vente: "Vente", div: "Dividende", depart: "Position de départ", gratuite: "Actions gratuites" };
+  return `<div class="pfd">
+    <div class="pfd-k">
+      <div><span>Achats</span><b>${p.buys}</b></div><div><span>Investi</span><b>${esc(eur(p.invested))}</b></div><div><span>Récupéré</span><b>${esc(eur(p.proceeds))}</b></div>
+      <div><span>Dividendes</span><b>${esc(eur(p.dividends))}</b></div><div><span>Frais</span><b>${esc(eur(p.fees))}</b></div><div><span>Plus-values réalisées</span><b class="${tone(p.realized)}">${esc(signed(p.realized))}</b></div>
+      <div><span>Multiple</span><b>${mult(p.multiple)}</b></div><div><span>TRI</span><b class="${tone(p.tri)}">${pct(p.tri)}</b></div><div><span>Première opération</span><b>${p.first ? esc(dFR(p.first)) : "–"}</b></div>
+    </div>
+    <table class="ftab pfev"><thead><tr><th>Date</th><th>Opération</th><th>Quantité</th><th>Cours</th><th>Frais</th><th>Montant</th><th>Plus-value</th></tr></thead><tbody>
+    ${evs.map((e) => `<tr><td>${esc(dFR(e.date))}</td><td>${lab[e.type] || e.type}${e.t && e.t.src === "espèces" ? ` <span class="muted">(relevé espèces)</span>` : ""}</td><td>${e.qty != null ? esc(qtyFR(e.qty)) : "–"}</td><td>${e.t && e.t.price ? esc(eur(e.t.price)) : "–"}</td><td>${e.fees != null ? esc(eur(e.fees)) : "–"}</td><td>${esc(eur(e.net != null ? e.net : e.cost || 0))}</td><td class="${tone(e.realized)}">${e.realized != null ? esc(signed(e.realized)) : ""}</td></tr>`).join("")}
+    </tbody></table></div>`;
 }
-function startDialog(acc, isin) {
-  const P = E.portfolio(data), s = P.start.find((x) => x.isin === isin && x.account === acc), name = (P.lines[isin] || {}).name || isin;
-  dialog("Position de départ · " + name, `<p class="soft">Ce que tu détenais sur ton ${esc(acc)} au ${esc(dFR(E.util.isoAdd(data.startDate, -1)))}, avant tes avis d'opéré. Le prix de revient unitaire (PRU) est affiché par BoursoBank dans ton portefeuille.</p>
-    <div class="row"><label class="field">Quantité<input class="inl" id="stQ" type="number" step="0.0001" value="${s ? s.qty : ""}"></label><label class="field">PRU (€)<input class="inl" id="stP" type="number" step="0.001" value="${s ? s.pru : ""}"></label></div>`, [
-    { label: "Annuler" },
-    { label: "Enregistrer", primary: true, fn: () => { const q = parseFloat(String($("#stQ").value).replace(",", ".")), pr = parseFloat(String($("#stP").value).replace(",", ".")); if (!(q >= 0) || !(pr >= 0)) { toast("Saisis une quantité et un PRU."); return true; } E.setStartPosition(data, isin, acc, name, q, pr); after("Position de départ enregistrée."); } },
-  ]);
+function fixDialog(f) {
+  const pru = f.pru || 0;
+  dialog("Corriger · " + f.name, `<p class="soft">Le relevé titres du ${esc(dFR(f.snapDate))} indique ${esc(qtyFR(f.qty))} titre${f.qty > 1 ? "s" : ""} de plus que ce qu'Ardoise reconstitue. D'où viennent-ils ?</p>
+    <label class="check"><input type="radio" name="fk" value="depart"${f.kind === "depart" ? " checked" : ""}> <span><b>Détenus avant mes premiers documents</b> (ou un avis manquant). Comptés au prix de revient du relevé, ${esc(eur(pru))}.</span></label>
+    <label class="check" style="margin-top:6px"><input type="radio" name="fk" value="gratuite"${f.kind === "gratuite" ? " checked" : ""}> <span><b>Actions gratuites</b> (prime de fidélité, attribution) : coût nul.</span></label>
+    <div class="acc-2" style="margin-top:10px"><label class="field">Quantité<input id="fxQ" type="number" step="0.0001" value="${f.qty}"></label><label class="field">À la date du<input id="fxD" type="date" value="${f.kind === "depart" ? f.date : f.snapDate}"></label></div>`,
+  [{ label: "Annuler" }, { label: "Ajouter", primary: true, fn: () => {
+    const kind = ($("input[name=fk]:checked") || {}).value || f.kind, q = parseFloat(String($("#fxQ").value).replace(",", "."));
+    if (!(q > 0) || !$("#fxD").value) { toast("Quantité ou date incorrecte."); return true; }
+    E.addAdjust(data, { date: $("#fxD").value, isin: f.isin, name: f.name, qty: q, cost: kind === "gratuite" ? 0 : q * pru, kind });
+    after("Correction ajoutée.");
+  } }]);
+  $$("input[name=fk]").forEach((r) => (r.onchange = () => { $("#fxD").value = r.value === "depart" ? f.date : f.snapDate; }));
+}
+/* courbe valeur / investi, avec lecture au doigt ou à la souris */
+function drawPfChart(S) {
+  const el = $("#pfChart"); if (!el) return;
+  const W = el.clientWidth || 600, H = el.clientHeight || 240, pl = 8, pr = 8, pt = 12, pb = 22;
+  const vals = S.flatMap((s) => [s.value, s.invested]), max = Math.max(...vals) * 1.06 || 1, min = Math.min(0, ...vals);
+  const x = (i) => pl + (i * (W - pl - pr)) / Math.max(1, S.length - 1), y = (v) => pt + (1 - (v - min) / (max - min)) * (H - pt - pb);
+  const path = (k) => S.map((s, i) => (i ? "L" : "M") + x(i).toFixed(1) + "," + y(s[k]).toFixed(1)).join("");
+  const area = path("value") + `L${x(S.length - 1).toFixed(1)},${y(min).toFixed(1)}L${x(0).toFixed(1)},${y(min).toFixed(1)}Z`;
+  const step = Math.max(1, Math.ceil(S.length / (W < 500 ? 4 : 8)));
+  const mon = (d) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }).replace(".", "");
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Valeur du PEA et sommes investies, fin de chaque mois">
+    <path d="${area}" fill="var(--c1)" opacity=".08"/>
+    <path d="${path("invested")}" fill="none" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <path d="${path("value")}" fill="none" stroke="var(--c1)" stroke-width="2"/>
+    ${S.map((s, i) => ((i % step === 0 && S.length - 1 - i >= step * 0.7) || i === S.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === S.length - 1 ? "end" : "middle"}" >${mon(s.date)}</text>` : "")).join("")}
+    <line id="pfX" y1="${pt}" y2="${H - pb}" stroke="var(--line)" visibility="hidden"/><circle id="pfDot" r="4" fill="var(--c1)" stroke="var(--panel)" stroke-width="2" visibility="hidden"/></svg>
+    <div class="tip" id="pfTip" hidden></div>`;
+  const svg = el.querySelector("svg"), tip = $("#pfTip"), X = $("#pfX"), dot = $("#pfDot");
+  const show = (cx) => {
+    const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(S.length - 1, Math.round(((cx - r.left - pl) / (W - pl - pr)) * (S.length - 1)))), s = S[i];
+    X.setAttribute("x1", x(i)); X.setAttribute("x2", x(i)); X.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(s.value)); dot.setAttribute("visibility", "visible");
+    tip.hidden = false; tip.innerHTML = `<b>${esc(dFR(s.date))}</b><div>Valeur ${esc(eur0(s.value))}</div><div class="muted">Investi ${esc(eur0(s.invested))}</div><div class="${tone(s.value - s.invested)}">${esc(signed(s.value - s.invested).replace(/,\d\d/, ""))}</div>`;
+    const tx = Math.min(Math.max(x(i) - tip.offsetWidth / 2, 0), W - tip.offsetWidth); tip.style.left = tx + "px"; tip.style.top = "0px";
+  };
+  const hide = () => { tip.hidden = true; X.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); };
+  svg.onpointermove = (e) => show(e.clientX); svg.onpointerdown = (e) => show(e.clientX); svg.onpointerleave = hide;
 }
 function marketDialog() {
   const m = data.settings.market || {};
-  dialog("Cours automatiques", `<p>Ardoise peut récupérer les cours (différés de 15 minutes) et les dividendes chez <b>EODHD</b>, avec une clé gratuite : 20 requêtes par jour, une par ligne à chaque actualisation. Ardoise appelle EODHD directement depuis ton appareil, avec les seuls codes de cotation (jamais tes quantités ni tes montants).</p>
+  dialog("Cours automatiques", `<p>Ardoise peut récupérer les cours (différés de 15 minutes) chez <b>EODHD</b>, avec une clé gratuite : 20 requêtes par jour, une par ligne à chaque actualisation. Ardoise appelle EODHD directement depuis ton appareil, avec les seuls codes de cotation (jamais tes quantités ni tes montants).</p>
     <ol class="soft" style="margin:0 0 6px;padding-left:18px"><li>Crée un compte gratuit sur eodhd.com.</li><li>Copie ta clé « API token » depuis ton tableau de bord.</li><li>Colle-la ici. Elle est enregistrée avec tes données et sert sur tous tes appareils.</li></ol>
     <input class="inl" id="mkKey" value="${esc(m.key || "")}" placeholder="Clé API EODHD" style="width:100%">`, [
     { label: "Annuler" },
@@ -102,25 +149,18 @@ async function refreshMarket(silent) {
   const P = E.portfolio(data), PF = E.computePortfolio(data), key = (data.settings.market || {}).key;
   if (!key) return;
   const todo = PF.open.filter((p) => p.line.ticker);
-  if (!todo.length) { if (!silent) toast("Renseigne d'abord le code de cotation de tes lignes (ex. SAN.PA)."); return; }
-  let ok = 0, fail = [];
+  if (!todo.length) { if (!silent) toast("Aucune ligne n'a de code de cotation connu."); return; }
+  let ok = 0; const fail = [];
   for (const p of todo) {
     try {
       const r = await fetch(`https://eodhd.com/api/real-time/${encodeURIComponent(p.line.ticker)}?api_token=${encodeURIComponent(key)}&fmt=json`);
       if (!r.ok) throw new Error(r.status === 402 || r.status === 429 ? "quota du jour atteint" : "erreur " + r.status);
       const j = await r.json(); const v = parseFloat(j.close);
       if (!Number.isFinite(v) || v <= 0) throw new Error("cours introuvable");
-      P.lines[p.isin].price = { value: v, date: j.timestamp ? new Date(j.timestamp * 1000).toISOString() : todayISO(), source: "EODHD" };
+      P.lines[p.isin].price = { value: v, date: j.timestamp ? new Date(j.timestamp * 1000).toISOString().slice(0, 10) : todayISO(), source: "EODHD" };
       ok++;
-      // dividendes des actions : au plus une fois par mois
-      const L = P.lines[p.isin];
-      if (L.kind !== "ETF" && (!L.divsAt || E.util.daysBetween(L.divsAt, todayISO()) > 30)) {
-        const rd = await fetch(`https://eodhd.com/api/div/${encodeURIComponent(p.line.ticker)}?api_token=${encodeURIComponent(key)}&fmt=json&from=${E.util.isoAdd(todayISO(), -400)}`);
-        if (rd.ok) { const dj = await rd.json(); if (Array.isArray(dj)) { L.divs = dj.map((x) => ({ date: x.date, value: parseFloat(x.value), pay: x.paymentDate })).filter((x) => x.value > 0); L.divsAt = todayISO(); } }
-      }
     } catch (e) { fail.push(p.name + " (" + (e.message === "Failed to fetch" ? "service injoignable" : e.message) + ")"); }
   }
-  if (ok && P.autoReport) for (const a of new Set(PF.open.map((p) => p.account))) reportToPatrimoine(a, false);
   recompute(); markDirty();
   if (!silent || fail.length) toast(ok ? `${ok} cours mis à jour${fail.length ? " · échec : " + fail.join(", ") : "."}` : "Aucun cours récupéré : " + fail.join(", "));
   render();

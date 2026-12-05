@@ -356,6 +356,20 @@ tr.mark td{padding:6px 10px;background:var(--good-soft);color:var(--good);font-s
 .side.a{background:var(--accent-soft);color:var(--accent)} .side.v{background:var(--warn-soft);color:var(--warn)}
 .alert{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:var(--warn-soft);color:var(--ink);margin-bottom:14px}
 .alert b{color:var(--warn)}
+.alert.linkish{width:100%;border:0;text-align:left;font:inherit;cursor:pointer}
+.legend i.dash{background:repeating-linear-gradient(90deg,var(--ink3) 0 4px,transparent 4px 7px)}
+.ledger.six{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ledger.six>div:nth-child(4){border-left:0}.ledger.six>div:nth-child(n+4){border-top:1px solid var(--line2)}
+@media (max-width:760px){.ledger.six{grid-template-columns:1fr 1fr}.ledger.six>div:nth-child(4){border-left:1px solid var(--line2)}.ledger.six>div:nth-child(odd){border-left:0}.ledger.six>div:nth-child(n+3){border-top:1px solid var(--line2)}}
+.pfrow{cursor:pointer}.pfrow:hover td,.pfrow.on td{background:var(--panel2)}
+.pfrow .sub{font-size:11.5px;color:var(--ink3)}
+.pfdet>td{background:var(--panel2);padding:12px 14px!important;text-align:left!important;white-space:normal!important}
+.pfd-k{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 16px;margin-bottom:12px}
+.pfd-k div{display:flex;flex-direction:column;gap:2px}.pfd-k span{font-size:11.5px;color:var(--ink3)}.pfd-k b{font-variant-numeric:tabular-nums}
+.pfd .ftab{background:var(--panel);border-radius:8px}
+.pfev td:nth-child(2),.pfev th:nth-child(2){text-align:left}
+.pfchk{border-top:1px solid var(--line2);padding:9px 0}.pfchk .h{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pfchk .r{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:5px 0 0 12px;font-size:13px}.pfchk .r>span:first-child{font-weight:600;min-width:140px}
 .ftab{width:100%;border-collapse:collapse;font-size:13px}
 .ftab th,.ftab td{padding:8px 10px;border-bottom:1px solid var(--line2);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ftab th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);font-weight:600}
