@@ -669,7 +669,14 @@
     for (const t of trades) ev.push({ date: t.date, type: t.side, isin: t.isin, name: t.name, qty: t.qty, net: t.net, fees: t.fees, t });
     for (const d of divs) ev.push({ date: d.date, type: "div", isin: d.isin, name: d.name, net: d.net, d });
     for (const o of ost) if ((o.effect || (o.handled ? "gratuite" : "")) === "gratuite" && o.credited > 0) ev.push({ date: o.date, type: "gratuite", isin: canon(o.isin), name: o.name, qty: o.credited, cost: 0, ost: true });
-    for (const o of ost) if (o.effect === "ratio") ev.push({ date: o.date, type: "ratio", isin: canon(o.isin), name: o.name, num: o.num, den: o.den, ost: true, label: o.type });
+    // une même parité n'est appliquée qu'une fois (plusieurs avis peuvent concerner le même regroupement : rompus, rappel…)
+    const ratios = [];
+    for (const o of ost.filter((x) => x.effect === "ratio").sort((a, b) => (a.date < b.date ? -1 : 1))) {
+      const isin = canon(o.isin);
+      if (ratios.some((r) => r.isin === isin && r.num === o.num && r.den === o.den && Math.abs(daysBetween(r.date, o.date)) <= 180)) continue;
+      ratios.push({ date: o.date, type: "ratio", isin, name: o.name, num: o.num, den: o.den, ost: true, label: o.type });
+    }
+    ev.push(...ratios);
     const applyQ = (q, e) => (e.type === "ratio" ? Math.floor((q * e.num) / e.den + 1e-9) : e.type === "vente" ? q - e.qty : e.type === "div" ? q : q + e.qty);
     const ord = { ratio: -1, depart: 0, gratuite: 1, achat: 2, vente: 3, div: 4 };
     const sortEv = () => ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ord[a.type] - ord[b.type]));
@@ -702,6 +709,8 @@
         let c0 = null;
         if (target > 0 && snapQ[isin].pru) { const b = sim(isin, 0, q0).c, a = sim(isin, 1, q0).c - b; if (a > 1e-9) c0 = (snapQ[isin].pru * target - b) / a; }
         if (c0 != null && c0 < 0 && c0 > -0.01 * target * snapQ[isin].pru) c0 = 0; // arrondi du prix de revient imprimé
+        const nmI = (snapQ[isin] || {}).name || (ev.find((e) => e.isin === isin) || {}).name || "";
+        if (/\b(DS|DPS)\b|DROITS? (DE |PREF)/i.test(nmI)) c0 = 0; // droits de souscription : reçus gratuitement
         if (c0 == null || c0 < 0) {
           const s0 = snaps.find((x) => x.lines.some((l) => canon(l.isin) === isin)), l0 = s0 && s0.lines.find((l) => canon(l.isin) === isin), sell = ev.find((e) => e.isin === isin && e.type === "vente");
           c0 = q0 * ((l0 && (l0.pru || l0.price)) || (sell && sell.t && sell.t.price) || 0);
