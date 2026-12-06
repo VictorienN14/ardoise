@@ -3,6 +3,10 @@ const pct = (v, d = 1) => (v == null || !isFinite(v) ? "–" : (v >= 0 ? "+" : "
 const qtyFR = (q) => String(Math.round(q * 1e4) / 1e4).replace(".", ",");
 const mult = (m) => (m == null || !isFinite(m) ? "–" : "× " + m.toFixed(2).replace(".", ","));
 const tone = (v) => (v == null ? "" : v >= 0 ? "pos" : "neg");
+// TRI annualisé ; sur moins d'un mois il n'a pas de sens : on montre le rendement réel et sa durée
+const heldDays = (p) => (p.first ? Math.round((Date.parse((p.open ? todayISO() : p.last) + "T12:00:00Z") - Date.parse(p.first + "T12:00:00Z")) / 864e5) : null);
+const triTxt = (p) => { const n = heldDays(p); if (n != null && n < 30 && p.ret != null) return `${pct(p.ret)}<div class="sub">en ${n || 1} jour${n > 1 ? "s" : ""}</div>`; return pct(p.tri); };
+const triTone = (p) => { const n = heldDays(p); return tone(n != null && n < 30 ? p.ret : p.tri); };
 function lineLinks(p) {
   if (/^NOM:/.test(p.isin)) return "";
   const nm = encodeURIComponent(p.line.name || p.name);
@@ -51,7 +55,7 @@ function renderBourse(main) {
         <td class="${tone(p.latent)}">${p.latent != null ? esc(signed(p.latent)) + `<div class="sub">${pct(p.cost ? p.latent / p.cost : null)}</div>` : "–"}</td>
         <td>${p.dividends ? esc(eur(p.dividends)) : "–"}</td>
         <td class="${tone(p.gain)}">${p.gain != null ? esc(signed(p.gain)) + `<div class="sub">${pct(p.ret)}</div>` : "–"}</td>
-        <td class="${tone(p.tri)}">${pct(p.tri)}</td></tr>
+        <td class="${triTone(p)}">${triTxt(p)}</td></tr>
         ${ui.pfOpen === p.isin ? `<tr class="pfdet"><td colspan="9">${lineDetail(p)}</td></tr>` : ""}`).join("") || `<tr><td colspan="9" class="muted">Aucune position ouverte.</td></tr>`}
       </tbody></table></div>
     </section>
@@ -59,7 +63,7 @@ function renderBourse(main) {
       <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Détention</th><th>Investi</th><th>Récupéré</th><th>Dividendes</th><th>Frais</th><th>Plus-value</th><th>Multiple</th><th>TRI</th></tr></thead><tbody>
       ${PF.closed.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}"><td><span class="nm">${esc(p.name)}</span><div class="sub">${p.buys} achat${p.buys > 1 ? "s" : ""} · ${p.sells} vente${p.sells > 1 ? "s" : ""}</div></td>
         <td>${esc(dFR(p.first))}<div class="sub">→ ${esc(dFR(p.last))}</div></td><td>${esc(eur(p.invested))}</td><td>${esc(eur(p.proceeds))}</td><td>${p.dividends ? esc(eur(p.dividends)) : "–"}</td><td>${esc(eur(p.fees))}${p.feesUnknown ? `<div class="sub">${p.feesUnknown} sans avis</div>` : ""}</td>
-        <td class="${tone(p.realized)}">${esc(signed(p.realized))}</td><td>${mult(p.multiple)}</td><td class="${tone(p.tri)}">${pct(p.tri)}</td></tr>
+        <td class="${tone(p.realized)}">${esc(signed(p.realized))}</td><td>${mult(p.multiple)}</td><td class="${triTone(p)}">${triTxt(p)}</td></tr>
         ${ui.pfOpen === p.isin ? `<tr class="pfdet"><td colspan="9">${lineDetail(p)}</td></tr>` : ""}`).join("")}
       </tbody></table></div></section>` : ""}
     <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Par année</h2>${IBTN}</div><div class="sub infotxt" hidden>Courtage et taxe sur les transactions (TTF) viennent de tes avis d'opéré ; les frais du compte de tes relevés espèces. Les frais d'ETF ne sont pas prélevés : ils sont déjà dans le cours de l'ETF, BoursoBank les indique dans le relevé annuel de frais.</div>
@@ -93,7 +97,7 @@ function lineDetail(p) {
     <div class="pfd-k">
       <div><span>Achats</span><b>${p.buys}</b></div><div><span>Investi</span><b>${esc(eur(p.invested))}</b></div><div><span>Récupéré</span><b>${esc(eur(p.proceeds))}</b></div>
       <div><span>Dividendes</span><b>${esc(eur(p.dividends))}</b></div><div><span>Frais</span><b>${esc(eur(p.fees))}</b></div><div><span>Plus-values réalisées</span><b class="${tone(p.realized)}">${esc(signed(p.realized))}</b></div>
-      <div><span>Multiple</span><b>${mult(p.multiple)}</b></div><div><span>TRI</span><b class="${tone(p.tri)}">${pct(p.tri)}</b></div><div><span>Première opération</span><b>${p.first ? esc(dFR(p.first)) : "–"}</b></div>
+      <div><span>Multiple</span><b>${mult(p.multiple)}</b></div><div><span>TRI</span><b class="${triTone(p)}">${triTxt(p)}</b></div><div><span>Première opération</span><b>${p.first ? esc(dFR(p.first)) : "–"}</b></div>
     </div>
     <table class="ftab pfev"><thead><tr><th>Date</th><th>Opération</th><th>Quantité</th><th>Cours</th><th>Frais</th><th>Montant</th><th>Plus-value</th></tr></thead><tbody>
     ${evs.map((e) => `<tr><td>${esc(dFR(e.date))}</td><td>${labOf(e)}${e.t && e.t.src === "espèces" ? ` <span class="muted">(relevé espèces)</span>` : ""}</td><td>${e.qty != null ? esc(qtyFR(e.qty)) : "–"}</td><td>${e.t && e.t.price ? esc(eur(e.t.price)) : "–"}</td><td>${e.fees != null ? esc(eur(e.fees)) : "–"}</td><td>${e.type === "ratio" ? "–" : esc(eur(e.net != null ? e.net : e.cost || 0))}</td><td class="${tone(e.realized)}">${e.realized != null ? esc(signed(e.realized)) : ""}</td></tr>`).join("")}
