@@ -528,7 +528,8 @@
   }
   function importOrder(data, p, fileName) {
     const P = portfolio(data);
-    if (P.orders.some((o) => o.ref && o.ref === p.ref)) return { file: fileName, kind: "bourse", dup: 1, added: 0, order: p };
+    const old = P.orders.find((o) => o.ref && o.ref === p.ref);
+    if (old) { Object.assign(old, { date: p.date, time: p.time, account: p.account, side: p.side, isin: p.isin, name: p.name, qty: p.qty, price: p.price, brut: p.brut, commission: p.commission, frais: p.frais, net: p.net }); return { file: fileName, kind: "bourse", dup: 1, added: 0, order: old }; }
     const o = { id: uid("o_"), ref: p.ref, date: p.date, time: p.time, account: p.account, broker: p.broker, side: p.side, isin: p.isin, name: p.name, qty: p.qty, price: p.price, brut: p.brut, commission: p.commission, frais: p.frais, net: p.net, file: fileName };
     P.orders.push(o);
     P.orders.sort((a, b) => ((a.date + (a.time || "")) < (b.date + (b.time || "")) ? -1 : 1));
@@ -543,8 +544,8 @@
     const rep = { file: fileName, kind: p.kind, added: 0, dup: 0 };
     if (p.kind === "pea_cash") {
       const per = p.period || {};
+      // déjà importé : on relit quand même (un lecteur amélioré corrige ainsi les anciens imports)
       const same = P.cashStm.find((s) => s.from === per.from && s.to === per.to);
-      if (same) { rep.dup = p.rows.length; rep.period = per; return rep; }
       // un relevé remplace les lignes déjà connues sur sa période (réimport, chevauchement)
       P.cashRows = P.cashRows.filter((r) => !(r.date >= per.from && r.date <= per.to));
       P.cashStm = P.cashStm.filter((s) => !(s.from >= per.from && s.to <= per.to));
@@ -553,7 +554,8 @@
       for (const r of p.rows) P.cashRows.push({ ...r, stm: id });
       P.cashRows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
       P.cashStm.sort((a, b) => (a.from < b.from ? -1 : 1));
-      rep.added = p.rows.length; rep.period = per; rep.check = p.check || null;
+      if (same) rep.dup = p.rows.length; else rep.added = p.rows.length;
+      rep.period = per; rep.check = p.check || null;
     } else if (p.kind === "pea_titres") {
       const had = P.snaps.some((s) => s.date === p.date);
       P.snaps = P.snaps.filter((s) => s.date !== p.date);
@@ -563,14 +565,16 @@
       rep.date = p.date; rep.lines = p.lines.length; if (had) rep.dup = 1; else rep.added = 1;
     } else if (p.kind === "pea_coupons") {
       for (const r of p.rows) {
-        if (P.coupons.some((c) => c.date === r.date && c.isin === r.isin && Math.abs(c.net - r.net) < 0.005)) { rep.dup++; continue; }
+        const oc = P.coupons.find((c) => c.date === r.date && c.isin === r.isin && Math.abs(c.net - r.net) < 0.005);
+        if (oc) { Object.assign(oc, r); rep.dup++; continue; }
         P.coupons.push({ ...r, file: fileName }); rep.added++;
       }
       P.coupons.sort((a, b) => (a.date < b.date ? -1 : 1));
       rep.total = r2(p.rows.reduce((s, r) => s + r.net, 0));
     } else if (p.kind === "pea_ost") {
       P.ost = P.ost || [];
-      if (P.ost.some((o) => o.date === p.date && o.isin === p.isin && o.type === p.type)) rep.dup = 1;
+      const old = P.ost.find((o) => o.date === p.date && o.isin === p.isin);
+      if (old) { Object.assign(old, { name: p.name, type: p.type, credited: p.credited, held: p.held, handled: p.handled, effect: p.effect, num: p.num, den: p.den, newIsin: p.newIsin }); rep.dup = 1; }
       else { P.ost.push({ date: p.date, isin: p.isin, name: p.name, type: p.type, credited: p.credited, held: p.held, handled: p.handled, effect: p.effect, num: p.num, den: p.den, newIsin: p.newIsin, file: fileName }); rep.added = 1; }
       rep.type = p.type; rep.handled = p.handled;
     } else if (p.kind === "pea_frais") {
