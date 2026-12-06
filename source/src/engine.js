@@ -802,6 +802,19 @@
         }
         const firstEv = ev.find((e) => e.isin === isin), firstSnap = snaps.find((x) => x.lines.some((l) => canon(l.isin) === isin));
         const dLine = [firstEv && firstEv.date, firstSnap && firstSnap.date].filter(Boolean).sort()[0];
+        // les relevés intermédiaires disent quand ces titres sont apparus : juste après le dernier relevé qui colle sans eux
+        const snapQty = (x) => x.lines.filter((l) => canon(l.isin) === isin).reduce((a, l) => a + l.qty, 0);
+        const qNo = (date) => { let q = 0; for (const e of ev) { if (e.date > date) break; if (e.isin === isin) q = applyQ(q, e); } return Math.round(q * 1e6) / 1e6; };
+        const okSnaps = snaps.filter((x) => x.date < lastSnap.date && Math.abs(qNo(x.date) - snapQty(x)) < 1e-6 && (snapQty(x) > 0 || ev.some((e) => e.isin === isin && e.date <= x.date)));
+        const after = okSnaps.length ? okSnaps[okSnaps.length - 1] : null;
+        const ratioAfter = after && ev.some((e) => e.isin === isin && e.type === "ratio" && e.date > after.date);
+        if (after && !ratioAfter) {
+          const bought = ev.some((e) => e.isin === isin && e.type === "achat" && e.date <= after.date);
+          const small = bought && q0 <= Math.max(1, target * 0.1);
+          const nextSnap = snaps.find((x) => x.date > after.date);
+          implied.push({ date: isoAdd(after.date, 1), type: small ? "gratuite" : "depart", isin, name: nmI || isin, qty: q0, cost: small ? 0 : r2(c0), implied: true, late: true, between: [after.date, nextSnap ? nextSnap.date : lastSnap.date], from: lastSnap.date, rights: RIGHTS.test(nmI) });
+          continue;
+        }
         implied.push({ date: dLine ? isoAdd(dLine, -1) : t0, type: "depart", isin, name: nmI || isin, qty: q0, cost: r2(c0), implied: true, from: lastSnap.date, rights: RIGHTS.test(nmI) });
       }
       if (implied.length) { ev.push(...implied); sortEv(); }
