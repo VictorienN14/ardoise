@@ -86,7 +86,7 @@ function renderBourse(main) {
 function lineDetail(p) {
   const evs = p.events.slice().reverse();
   const lab = { achat: "Achat", vente: "Vente", div: "Dividende", depart: "Position de départ", gratuite: "Actions gratuites" };
-  const labOf = (e) => (e.implied ? "Détenus avant tes documents" : e.ost ? "Actions gratuites (opération sur titres)" : lab[e.type] || e.type);
+  const labOf = (e) => (e.implied ? "Détenus avant tes documents" : e.type === "ratio" ? `${e.num < e.den ? "Regroupement" : "Division"} : ${e.num} pour ${e.den}` : e.ost ? "Actions gratuites (opération sur titres)" : lab[e.type] || e.type);
   return `<div class="pfd">
     <div class="pfd-k">
       <div><span>Achats</span><b>${p.buys}</b></div><div><span>Investi</span><b>${esc(eur(p.invested))}</b></div><div><span>Récupéré</span><b>${esc(eur(p.proceeds))}</b></div>
@@ -94,7 +94,7 @@ function lineDetail(p) {
       <div><span>Multiple</span><b>${mult(p.multiple)}</b></div><div><span>TRI</span><b class="${tone(p.tri)}">${pct(p.tri)}</b></div><div><span>Première opération</span><b>${p.first ? esc(dFR(p.first)) : "–"}</b></div>
     </div>
     <table class="ftab pfev"><thead><tr><th>Date</th><th>Opération</th><th>Quantité</th><th>Cours</th><th>Frais</th><th>Montant</th><th>Plus-value</th></tr></thead><tbody>
-    ${evs.map((e) => `<tr><td>${esc(dFR(e.date))}</td><td>${labOf(e)}${e.t && e.t.src === "espèces" ? ` <span class="muted">(relevé espèces)</span>` : ""}</td><td>${e.qty != null ? esc(qtyFR(e.qty)) : "–"}</td><td>${e.t && e.t.price ? esc(eur(e.t.price)) : "–"}</td><td>${e.fees != null ? esc(eur(e.fees)) : "–"}</td><td>${esc(eur(e.net != null ? e.net : e.cost || 0))}</td><td class="${tone(e.realized)}">${e.realized != null ? esc(signed(e.realized)) : ""}</td></tr>`).join("")}
+    ${evs.map((e) => `<tr><td>${esc(dFR(e.date))}</td><td>${labOf(e)}${e.t && e.t.src === "espèces" ? ` <span class="muted">(relevé espèces)</span>` : ""}</td><td>${e.qty != null ? esc(qtyFR(e.qty)) : "–"}</td><td>${e.t && e.t.price ? esc(eur(e.t.price)) : "–"}</td><td>${e.fees != null ? esc(eur(e.fees)) : "–"}</td><td>${e.type === "ratio" ? "–" : esc(eur(e.net != null ? e.net : e.cost || 0))}</td><td class="${tone(e.realized)}">${e.realized != null ? esc(signed(e.realized)) : ""}</td></tr>`).join("")}
     </tbody></table></div>`;
 }
 function fixDialog(f) {

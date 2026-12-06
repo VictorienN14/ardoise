@@ -571,7 +571,7 @@
     } else if (p.kind === "pea_ost") {
       P.ost = P.ost || [];
       if (P.ost.some((o) => o.date === p.date && o.isin === p.isin && o.type === p.type)) rep.dup = 1;
-      else { P.ost.push({ date: p.date, isin: p.isin, name: p.name, type: p.type, credited: p.credited, held: p.held, handled: p.handled, effect: p.effect, file: fileName }); rep.added = 1; }
+      else { P.ost.push({ date: p.date, isin: p.isin, name: p.name, type: p.type, credited: p.credited, held: p.held, handled: p.handled, effect: p.effect, num: p.num, den: p.den, newIsin: p.newIsin, file: fileName }); rep.added = 1; }
       rep.type = p.type; rep.handled = p.handled;
     } else if (p.kind === "pea_frais") {
       if (P.feesYear[p.year]) rep.dup = 1; else rep.added = 1;
@@ -631,12 +631,15 @@
     }
     // regroupe les ISIN d'une même valeur (ex. passage au nominatif avec prime de fidélité)
     const alias = { ...(P.alias || {}) };
+    for (const o of ost) if (o.newIsin && o.isin && o.newIsin !== o.isin) alias[o.newIsin] = o.isin; // le nouvel ISIN d'un regroupement reste la même ligne
+    const canon = (isin) => { let k = isin; for (let i = 0; i < 6 && alias[k]; i++) k = alias[k]; return k; };
+    const link = (from, to) => { if (from && to && from !== to && !alias[from] && canon(to) !== from) alias[from] = to; };
     const traded = new Set(trades.map((t) => t.isin));
     const k2isin = {}; for (const t of trades) { const k = nameKey2(t.cashName || t.name); if (k && !k2isin[k]) k2isin[k] = t.isin; }
-    for (const s of snaps) for (const l of s.lines) if (!traded.has(l.isin) && !alias[l.isin]) { const k = nameKey2(l.name); if (k2isin[k] && k2isin[k] !== l.isin) alias[l.isin] = k2isin[k]; }
-    for (const o of ost) if (o.isin && !traded.has(o.isin) && !alias[o.isin]) { const k = nameKey2(o.name); if (k2isin[k] && k2isin[k] !== o.isin) alias[o.isin] = k2isin[k]; }
-    for (const c of coupons) if (!traded.has(c.isin) && !alias[c.isin]) { const k = nameKey2(c.name); if (k2isin[k] && k2isin[k] !== c.isin) alias[c.isin] = k2isin[k]; }
-    const canon = (isin) => alias[isin] || isin;
+    for (const s of snaps) for (const l of s.lines) if (!traded.has(l.isin) && !alias[l.isin]) { const k = nameKey2(l.name); if (k2isin[k]) link(l.isin, k2isin[k]); }
+    for (const o of ost) if (o.isin && !traded.has(o.isin) && !alias[o.isin]) { const k = nameKey2(o.name); if (k2isin[k]) link(o.isin, k2isin[k]); }
+    for (const c of coupons) if (!traded.has(c.isin) && !alias[c.isin]) { const k = nameKey2(c.name); if (k2isin[k]) link(c.isin, k2isin[k]); }
+
     for (const t of trades) t.isin = canon(t.isin);
     // 3. dividendes : relevés de coupons, complétés par les coupons du relevé espèces
     const divs = coupons.map((c) => ({ date: c.date, isin: canon(c.isin), name: c.name, qty: c.qty, gross: c.gross, net: c.net, tax: c.tax, src: "coupons" }));
@@ -662,7 +665,9 @@
     for (const t of trades) ev.push({ date: t.date, type: t.side, isin: t.isin, name: t.name, qty: t.qty, net: t.net, fees: t.fees, t });
     for (const d of divs) ev.push({ date: d.date, type: "div", isin: d.isin, name: d.name, net: d.net, d });
     for (const o of ost) if ((o.effect || (o.handled ? "gratuite" : "")) === "gratuite" && o.credited > 0) ev.push({ date: o.date, type: "gratuite", isin: canon(o.isin), name: o.name, qty: o.credited, cost: 0, ost: true });
-    const ord = { depart: 0, gratuite: 1, achat: 2, vente: 3, div: 4 };
+    for (const o of ost) if (o.effect === "ratio") ev.push({ date: o.date, type: "ratio", isin: canon(o.isin), name: o.name, num: o.num, den: o.den, ost: true, label: o.type });
+    const applyQ = (q, e) => (e.type === "ratio" ? Math.floor((q * e.num) / e.den + 1e-9) : e.type === "vente" ? q - e.qty : e.type === "div" ? q : q + e.qty);
+    const ord = { ratio: -1, depart: 0, gratuite: 1, achat: 2, vente: 3, div: 4 };
     const sortEv = () => ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ord[a.type] - ord[b.type]));
     sortEv();
     // 5b. le dernier relevé titres fait foi : les titres qu'aucun document n'explique étaient détenus avant le premier document.
@@ -675,7 +680,7 @@
         let q = Q0, c = C0;
         for (const e of ev) {
           if (e.date > lastSnap.date) break; if (e.isin !== isin) continue;
-          if (e.type === "achat") { q += e.qty; c += e.net; } else if (e.type === "depart") { q += e.qty; c += e.cost; } else if (e.type === "gratuite") q += e.qty;
+          if (e.type === "achat") { q += e.qty; c += e.net; } else if (e.type === "depart") { q += e.qty; c += e.cost; } else if (e.type === "gratuite") q += e.qty; else if (e.type === "ratio") q = applyQ(q, e);
           else if (e.type === "vente") { if (q > 1e-9) c -= (c / q) * Math.min(e.qty, q); q -= e.qty; }
         }
         return { q, c };
@@ -684,7 +689,11 @@
       for (const l of lastSnap.lines) { const k = canon(l.isin); snapQ[k] = snapQ[k] || { qty: 0, pru: l.pru || l.price, name: l.name }; snapQ[k].qty += l.qty; }
       const keys = new Set([...Object.keys(snapQ), ...ev.filter((e) => e.date <= lastSnap.date && e.type !== "div").map((e) => e.isin)]);
       for (const isin of keys) {
-        const target = snapQ[isin] ? snapQ[isin].qty : 0, q0 = Math.round((target - sim(isin, 0, 0).q) * 1e6) / 1e6;
+        const target = snapQ[isin] ? snapQ[isin].qty : 0;
+        let q0 = Math.round((target - sim(isin, 0, 0).q) * 1e6) / 1e6;
+        // avec un regroupement ou une division, la quantité d'origine se retrouve par essais autour de l'estimation
+        const R = ev.filter((e) => e.isin === isin && e.type === "ratio" && e.date <= lastSnap.date).reduce((r, e) => (r * e.num) / e.den, 1);
+        if (R !== 1) { const est = q0 / R, span = Math.ceil(1 / Math.min(R, 1)) + 2; let best = null; for (let k = Math.max(0, Math.floor(est) - span); k <= Math.ceil(est) + span; k++) if (Math.abs(sim(isin, 0, k).q - target) < 1e-6) { best = k; break; } q0 = best != null ? best : Math.round(est); }
         if (q0 <= 1e-6) continue; // en trop : une vente manque, le contrôle le signale
         let c0 = null;
         if (target > 0 && snapQ[isin].pru) { const b = sim(isin, 0, q0).c, a = sim(isin, 1, q0).c - b; if (a > 1e-9) c0 = (snapQ[isin].pru * target - b) / a; }
@@ -703,7 +712,8 @@
     for (const e of ev) {
       const l = lineOf(e.isin, e.name); l.events.push(e);
       if (!l.first && e.type !== "div") l.first = e.date; l.last = e.date;
-      if (e.type === "depart" || e.type === "gratuite") { l.qty += e.qty; l.cost += e.cost; if (e.type === "depart") { l.invested += e.cost; l.flows.push({ date: e.date, amount: -e.cost }); } }
+      if (e.type === "ratio") { l.qty = applyQ(l.qty, e); }
+      else if (e.type === "depart" || e.type === "gratuite") { l.qty += e.qty; l.cost += e.cost; if (e.type === "depart") { l.invested += e.cost; l.flows.push({ date: e.date, amount: -e.cost }); } }
       else if (e.type === "achat") { l.qty += e.qty; l.cost += e.net; l.invested += e.net; l.buys++; l.qtyBought += e.qty; if (e.fees == null) l.feesUnknown++; else l.fees += e.fees; l.flows.push({ date: e.date, amount: -e.net }); }
       else if (e.type === "vente") {
         const held = l.qty; if (held + 1e-9 < e.qty) l.missing = Math.max(l.missing, r2(e.qty - held));
@@ -776,7 +786,7 @@
     for (const [y, f] of Object.entries(P.feesYear || {})) { const o = Y(String(y)); o.produits = f.produits || 0; o.stmt = f; }
     const byYear = Object.values(years).map((o) => ({ ...o, courtage: r2(o.courtage), ttf: r2(o.ttf), compte: r2(o.compte), produits: r2(o.produits), dividends: r2(o.dividends), invested: r2(o.invested) })).sort((a, b) => (a.year < b.year ? -1 : 1));
     // 8. contrôles : quantités reconstituées vs relevés titres, espèces vs relevés
-    const qtyAt = (isin, date) => { let q = 0; for (const e of ev) { if (e.date > date) break; if (e.isin !== isin) continue; if (e.type === "vente") q -= e.qty; else if (e.type !== "div") q += e.qty; } return Math.round(q * 1e6) / 1e6; };
+    const qtyAt = (isin, date) => { let q = 0; for (const e of ev) { if (e.date > date) break; if (e.isin !== isin) continue; q = applyQ(q, e); } return Math.round(q * 1e6) / 1e6; };
     const checks = snaps.map((s, si) => {
       const rows = [], seen = new Set();
       for (const l of s.lines) {
@@ -811,7 +821,7 @@
     const valueOn = (days) => {
       const out = []; const q = {}; let i = 0; const evs = ev.filter((e) => e.type !== "div");
       for (const d of days) {
-        while (i < evs.length && evs[i].date <= d) { const e = evs[i++]; q[e.isin] = (q[e.isin] || 0) + (e.type === "vente" ? -e.qty : e.qty); }
+        while (i < evs.length && evs[i].date <= d) { const e = evs[i++]; q[e.isin] = applyQ(q[e.isin] || 0, e); }
         let v = 0, ok = true;
         for (const [isin, n] of Object.entries(q)) { if (Math.abs(n) < 1e-9) continue; const px = priceAt(isin, d); if (!px) { ok = false; continue; } v += n * px.value; }
         const c = cashAt(d);
@@ -1001,8 +1011,15 @@
     const d = all.match(/\bLe (\d{2}\/\d{2}\/\d{4})/), c = all.match(/comptabilis[ée]e? [àa] votre compte (\d+(?:,\d+)?) titres?/i), h = all.match(/Nombre de titres\s*:\s*(\d+(?:,\d+)?)/i);
     out.type = t ? t[1] : "OPÉRATION SUR TITRES"; out.isin = i ? i[1] : null; out.name = n ? n[1].trim() : ""; out.date = d ? dmy(d[1]) : null;
     out.credited = c ? frNum(c[1]) : null; out.held = h ? frNum(h[1]) : null;
+    // parité : « 1 action X (NOUVEL ISIN) pour 10 actions X »
+    const rt = all.match(/(\d+)\s+actions?\s+(?:nouvelles?\s+)?[^\n]*?(?:\(([A-Z]{2}[A-Z0-9]{9}[0-9])\))?\s*\n?\s*pour\s*\n?\s*(\d+)\s+actions?/i);
+    if (rt) { out.num = +rt[1]; out.den = +rt[3]; out.newIsin = rt[2] && rt[2] !== out.isin ? rt[2] : null; }
     // effet sur les quantités : actions gratuites comptées ; opérations qui changent le nombre de titres à signaler ; le reste est une simple information
-    out.effect = /ATTRIBUTION GRATUITE/i.test(out.type) && out.credited > 0 ? "gratuite" : /DIVISION|REGROUPEMENT|ECHANGE|[ÉE]CHANGE|FUSION|CONVERSION|OFFRE PUBLIQUE|ATTRIBUTION/i.test(out.type) ? "inconnu" : "info";
+    const tooFew = /inf[ée]rieure? [àa] \d+|indemnis[ée] en esp[èe]ces au plus tard/i.test(all) && !out.credited;
+    if (/ATTRIBUTION GRATUITE/i.test(out.type) && !out.credited && !tooFew && out.held && out.num && out.den) out.credited = Math.floor((out.held * out.num) / out.den + 1e-9);
+    out.effect = /ATTRIBUTION GRATUITE/i.test(out.type) ? (out.credited > 0 ? "gratuite" : tooFew ? "info" : "inconnu")
+      : /REGROUPEMENT|DIVISION/i.test(out.type) && out.num && out.den ? "ratio"
+      : /REGROUPEMENT|DIVISION|ECHANGE|[ÉE]CHANGE|FUSION|CONVERSION|OFFRE PUBLIQUE|ATTRIBUTION/i.test(out.type) ? "inconnu" : "info";
     out.handled = out.effect !== "inconnu";
     if (!out.isin || !out.date) out.error = "Avis d'opération sur titres illisible.";
     return out;
