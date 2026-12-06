@@ -3774,7 +3774,8 @@ function render() {
   $("#bToClass").hidden = !toCheck; $("#bToClass").textContent = toCheck; $("#bToClass").title = toCheck + " opérations à vérifier";
   ({ dash: renderDash, syn: renderSyn, ops: renderOps, links: renderLinks, pat: renderPat, bourse: renderBourse, set: renderSet }[ui.view] || renderDash)(main);
   // cours de bourse : mise à jour automatique une fois par jour, à la première ouverture
-  if (!ui.mkAuto) { ui.mkAuto = true; setTimeout(() => { try { autoMarket(); } catch (e) {} }, 1500); }
+  // cours de bourse relevés par le robot : lus une fois par session, dès que les données sont ouvertes
+  if (!ui.mkDone && !ui.mkSched && data && store.mode === "gh" && (data.settings.market || {}).robot) { ui.mkSched = true; setTimeout(() => { ui.mkSched = false; try { autoMarket(); } catch (e) {} }, 1500); }
 }
 
 /* ---------------------------------------------------------------- vue d'ensemble */
@@ -4644,7 +4645,7 @@ function sectorDialog(isin) {
 }
 function renderBourse(main) {
   const P = E.portfolio(data), PF = E.computePortfolio(data), T = PF.totals;
-  const key = (data.settings.market || {}).key || "";
+  const mk = data.settings.market || {}, key = mk.robot ? "on" : "";
   if (!PF.hasData) {
     main.innerHTML = `<section class="panel pad empty"><h2>Ton PEA</h2><p>Dépose tes documents BoursoBank avec « Importer » ; tu peux sélectionner tout ton dossier d'un coup :</p>
       <ul class="soft" style="text-align:left;max-width:520px;margin:8px auto"><li>avis d'opéré (achats et ventes) ;</li><li>relevés espèces (versements, coupons, frais) ;</li><li>relevés titres (quantités et cours en fin de mois) ;</li><li>relevés de coupons et relevés annuels de frais.</li></ul>
@@ -4699,9 +4700,9 @@ function renderBourse(main) {
       <div class="legend"><span><i style="background:var(--c1)"></i>Valeur du PEA</span><span><i class="dash"></i>Investi</span></div></div>
       <div class="chart" id="pfChart" style="height:240px"></div></section>` : ""}
     <section class="panel pad" style="margin-top:14px">
-      <div class="chart-head"><div><div class="ttl"><h2>Lignes en portefeuille</h2>${IBTN}</div><div class="sub">${ui.pfSector ? `<button class="chip on" id="clrSect" type="button">${esc(ui.pfSector)} ✕</button> ` : ""}${openShown.length} ligne${openShown.length > 1 ? "s" : ""} · touche une ligne pour son détail</div><div class="sub infotxt" hidden>Le prix de revient inclut les frais d'achat. Le rendement total additionne plus-value latente, plus-values réalisées et dividendes, rapportés à tout ce que tu as investi dans la ligne. Le multiple compare ce que la ligne t'a rendu ou vaut à ce que tu y as mis. Les cours se mettent à jour seuls chaque jour à l'ouverture avec une clé EODHD, ou se saisissent à la main, à n'importe quelle date.</div></div>
+      <div class="chart-head"><div><div class="ttl"><h2>Lignes en portefeuille</h2>${IBTN}</div><div class="sub">${ui.pfSector ? `<button class="chip on" id="clrSect" type="button">${esc(ui.pfSector)} ✕</button> ` : ""}${openShown.length} ligne${openShown.length > 1 ? "s" : ""} · touche une ligne pour son détail</div><div class="sub infotxt" hidden>Le prix de revient inclut les frais d'achat. Le rendement total additionne plus-value latente, plus-values réalisées et dividendes, rapportés à tout ce que tu as investi dans la ligne. Le multiple compare ce que la ligne t'a rendu ou vaut à ce que tu y as mis. Avec les cours automatiques, un robot GitHub relève chaque soir de semaine les cours de clôture, qu'Ardoise lit à l'ouverture. Tu peux aussi saisir un cours à la main, à n'importe quelle date.</div></div>
         <div class="row"><label class="sortsel">Trier <select id="pfSort">${[["valeur", "par valeur"], ["perf", "par variation"], ["nom", "par nom"]].map(([k, l]) => `<option value="${k}"${(ui.pfSort || "valeur") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label><button class="btn small" id="mkSet" type="button">${key ? "Cours automatiques ✓" : "Cours automatiques"}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button">Actualiser</button>` : ""}</div></div>
-      ${key && (data.settings.market || {}).last ? `<p class="sub" style="margin:-4px 0 8px">Cours mis à jour le ${esc(dFR((data.settings.market || {}).last.slice(0, 10)))}${(data.settings.market || {}).lastMsg ? " · " + esc(data.settings.market.lastMsg) : ""}</p>` : ""}
+      ${key ? `<p class="sub" style="margin:-4px 0 8px">${mk.maj ? "Cours de clôture relevés par le robot le " + esc(dFR(mk.maj.slice(0, 10))) + " à " + esc(new Date(mk.maj).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })) : "Cours automatiques activés"}${mk.lastMsg ? " · " + esc(mk.lastMsg) : ""}</p>` : ""}
       <div class="tablewrap pf-desk"><table class="pf"><thead><tr><th>Valeur</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- latente</th><th>Dividendes</th><th>Rendement total</th><th>TRI</th></tr></thead><tbody>
       ${openSorted.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}">
         <td><div class="opcell">${pfAvatar(p)}<div><span class="nm">${esc(p.name)}</span><div class="sub">${esc(sectOf(p).label)}${/^NOM:/.test(p.isin) ? " · ISIN inconnu" : " · " + esc(p.isin)}</div></div></div></td>
@@ -4864,58 +4865,203 @@ function drawPfChart(S) {
   const hide = () => { tip.hidden = true; X.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); };
   svg.onpointermove = (e) => show(e.clientX); svg.onpointerdown = (e) => show(e.clientX); svg.onpointerleave = hide;
 }
-function marketDialog() {
-  const m = data.settings.market || {};
-  dialog("Cours automatiques", `<p style="margin-top:0">Avec une clé <b>EODHD</b> gratuite, Ardoise met à jour les cours de tes lignes <b>chaque jour, à la première ouverture de l'appli</b> : cours différé de 15 minutes, et tous les cours de clôture des jours où tu ne l'as pas ouverte (jusqu'à un an). L'offre gratuite permet 20 appels par jour, soit environ 10 lignes.</p>
-    <ol class="soft" style="margin:0 0 8px;padding-left:18px"><li>Crée un compte gratuit sur eodhd.com (sans carte bancaire).</li><li>Dans ton tableau de bord, copie ta clé « API token ».</li><li>Colle-la ici. Elle est enregistrée avec tes données et sert sur tous tes appareils.</li><li>Pour chaque ligne, vérifie son <b>code de cotation</b> (bouton dans le détail de la ligne) : Ardoise connaît ceux des grandes valeurs françaises.</li></ol>
-    <p class="sub">Ardoise n'envoie à EODHD que les codes de cotation, jamais tes quantités ni tes montants.</p>
-    <input class="inl" id="mkKey" value="${esc(m.key || "")}" placeholder="Clé API EODHD" style="width:100%" autocomplete="off">`, [
-    { label: "Annuler" },
-    { label: "Enregistrer", primary: true, fn: () => { const k = $("#mkKey").value.trim(); data.settings.market = { ...m, key: k, last: k === m.key ? m.last : null }; after(k ? "Clé enregistrée : les cours vont se mettre à jour." : "Clé retirée."); if (k && k !== m.key) setTimeout(() => refreshMarket(false), 300); } },
-  ]);
+/* cours automatiques : un robot GitHub (dans le dépôt privé de données) relève chaque soir les cours
+   de clôture chez EODHD ; Ardoise envoie la liste des codes et lit les cours à l'ouverture.
+   EODHD refuse les appels directs depuis une page web, d'où ce relais. */
+const ROBOT_FILE = "cours-bourse.yml";
+function robotYml() {
+  const S = "$" + "{{ secrets.EODHD_KEY }}";
+  return `# Robot des cours de bourse pour Ardoise.
+# Chaque soir de semaine vers 23h20 (heure de Paris), après la clôture des bourses
+# européennes et américaine, il relève chez EODHD les cours de clôture des codes
+# listés dans cours/codes.json (écrit par Ardoise) et les range dans cours/cours.json.
+# La clé EODHD est lue dans le secret EODHD_KEY du dépôt.
+name: Cours de bourse
+on:
+  schedule:
+    - cron: "23 22 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: cours-bourse
+jobs:
+  cours:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cours de clôture (EODHD)
+        env:
+          EODHD_KEY: ${S}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, datetime, urllib.request, urllib.parse, urllib.error
+          key = os.environ.get("EODHD_KEY", "").strip()
+          os.makedirs("cours", exist_ok=True)
+          def load(p, d):
+              try:
+                  with open(p, encoding="utf-8") as f:
+                      return json.load(f)
+              except Exception:
+                  return d
+          codes = load("cours/codes.json", {}).get("lignes", [])
+          old = load("cours/cours.json", {})
+          cours, err = old.get("cours", {}), {}
+          today = datetime.datetime.utcnow().date()
+          limit = (today - datetime.timedelta(days=365)).isoformat()
+          if not key:
+              err["*"] = "clé EODHD absente (secret EODHD_KEY)"
+          if not codes:
+              err["*"] = "aucun code reçu d'Ardoise (cours/codes.json)"
+          calls = 0
+          for l in codes:
+              code = str(l.get("code", "")).strip().upper()
+              if not key or not re.fullmatch(r"[A-Z0-9][A-Z0-9.-]{0,15}[.][A-Z]{1,5}", code):
+                  continue
+              if calls >= 19:
+                  err[code] = "quota du jour, suite demain"
+                  continue
+              rows = cours.get(code, [])
+              start = max(str(l.get("depuis") or limit), limit)
+              if rows:
+                  nxt = (datetime.date.fromisoformat(rows[-1][0]) + datetime.timedelta(days=1)).isoformat()
+                  # historique déjà couvert (à 10 jours près : week-ends, fériés) : seulement les jours suivants
+                  if rows[0][0] <= (datetime.date.fromisoformat(start) + datetime.timedelta(days=10)).isoformat():
+                      start = nxt
+              if start > today.isoformat():
+                  continue
+              url = "https://eodhd.com/api/eod/" + urllib.parse.quote(code) + "?" + urllib.parse.urlencode({"api_token": key, "fmt": "json", "from": start})
+              calls += 1
+              try:
+                  with urllib.request.urlopen(url, timeout=30) as r:
+                      got = json.load(r)
+              except urllib.error.HTTPError as e:
+                  err[code] = {401: "clé refusée", 403: "clé refusée", 402: "quota du jour atteint", 429: "quota du jour atteint", 404: "code inconnu"}.get(e.code, "erreur %d" % e.code)
+                  continue
+              except Exception:
+                  err[code] = "EODHD injoignable"
+                  continue
+              if not isinstance(got, list):
+                  err[code] = "réponse inattendue"
+                  continue
+              known = {d: v for d, v in rows}
+              for x in got:
+                  try:
+                      d, v = str(x["date"])[:10], float(x["close"])
+                  except Exception:
+                      continue
+                  if v > 0:
+                      known[d] = round(v, 4)
+              if not known:
+                  err[code] = "aucun cours, code à vérifier"
+              cours[code] = [list(t) for t in sorted(known.items())][-800:]
+          out = {"maj": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "cours": cours, "erreurs": err}
+          with open("cours/cours.json", "w", encoding="utf-8") as f:
+              json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+          PY
+      - name: Enregistrer
+        run: |
+          git config user.name "Ardoise (robot des cours)"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cours/cours.json
+          git diff --cached --quiet && exit 0
+          git commit -qm "Cours de bourse du $(date +%d/%m/%Y)"
+          for i in 1 2 3; do git push -q && exit 0; git pull -q --rebase; done
+          exit 1
+`;
 }
-const tickerOf = (isin) => ((E.portfolio(data).lines[isin] || {}).ticker || E.KNOWN_TICKERS[isin] || "").trim();
-// une fois par jour, à la première ouverture : cours du jour et clôtures manquées
+const ghPathUrl = (path) => { const c = GH.cfg(); return GH.url({ ...c, path }); };
+async function ghGetJson(path) {
+  const c = GH.cfg(), u = ghPathUrl(path);
+  const r = await GH.req("GET", u, null, null, c);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error("GitHub a répondu " + r.status);
+  const meta = await r.json();
+  const text = meta.content && meta.encoding === "base64" ? GH.dec(meta.content) : await (await GH.req("GET", u, null, { Accept: "application/vnd.github.raw+json" }, c)).text();
+  return { sha: meta.sha, json: JSON.parse(text || "{}") };
+}
+async function ghPutJson(path, obj, message) {
+  const c = GH.cfg(), u = ghPathUrl(path);
+  const cur = await GH.req("GET", u, null, null, c);
+  const sha = cur.ok ? (await cur.json()).sha : null;
+  const r = await GH.req("PUT", u, { message, content: GH.enc(JSON.stringify(obj, null, 1)), ...(sha ? { sha } : {}) }, null, c);
+  if (!r.ok) throw new Error("GitHub a répondu " + r.status + " en écrivant " + path);
+}
+async function marketDialog() {
+  const m = data.settings.market || {};
+  if (store.mode !== "gh") {
+    dialog("Cours automatiques", `<p style="margin-top:0">Les cours automatiques passent par ton dépôt GitHub privé : un petit robot y relève chaque soir les cours de clôture. Connecte d'abord Ardoise à GitHub (menu du compte, en haut à droite).</p>`, [{ label: "OK", primary: true }]);
+    return;
+  }
+  const c = GH.cfg(); let br = "main";
+  try { const r = await GH.req("GET", `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`, null, null, c); if (r.ok) br = (await r.json()).default_branch || br; } catch {}
+  const base = `https://github.com/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`, yml = robotYml();
+  const A = (href, txt) => `<a href="${esc(href)}" target="_blank" rel="noopener">${txt}</a>`;
+  dialog("Cours automatiques", `<p style="margin-top:0">Chaque soir de semaine vers <b>23h20</b>, après la clôture des bourses européennes et américaine, un petit robot GitHub relève chez EODHD les <b>cours de clôture</b> de tes lignes et les range dans ton dépôt privé. Ardoise les lit à l'ouverture : rien à faire, même si tu ne l'ouvres qu'une fois par semaine.</p>
+    <p class="sub" style="margin:0 0 6px">À faire une seule fois, sur PC c'est plus simple :</p>
+    <ol class="soft" style="margin:0 0 8px;padding-left:18px">
+      <li><b>Ta clé EODHD</b> : ${A(base + "/settings/secrets/actions/new", "ouvre cette page")}, nom <code>EODHD_KEY</code>, colle ta clé, puis « Add secret ».</li>
+      <li><b>Le robot</b> : ${A(`${base}/new/${encodeURIComponent(br)}?filename=.github/workflows/${ROBOT_FILE}&value=${encodeURIComponent(yml)}`, "ouvre cette page")} (le fichier est déjà rempli), puis « Commit changes ». Si la page arrive vide, nomme le fichier <code>.github/workflows/${ROBOT_FILE}</code> et colle-le : <button class="linkbtn" type="button" id="mkCopy">copier le fichier</button></li>
+      <li><b>Ici</b> : coche la case ci-dessous et enregistre. Ardoise envoie au dépôt la liste des codes de cotation de tes lignes.</li>
+      <li><b>Premier passage</b> : ${A(base + "/actions/workflows/" + ROBOT_FILE, "ouvre cette page")}, « Run workflow ». Une minute après, « Actualiser » dans Ardoise. Ensuite il tourne tout seul.</li>
+    </ol>
+    <p class="sub">Ta clé reste dans les secrets de ton dépôt : Ardoise ne la voit pas. Seuls les codes de cotation partent chez EODHD, jamais tes quantités ni tes montants. Vérifie le code de chaque ligne dans son détail.</p>
+    <label class="check"><input type="checkbox" id="mkOn"${m.robot ? " checked" : ""}> <span>Le robot est installé : utiliser ses cours</span></label>`, [
+    { label: "Fermer" },
+    { label: "Enregistrer", primary: true, fn: () => {
+      const on = $("#mkOn").checked, nm = { ...m, robot: on }; delete nm.key; if (!on) { delete nm.codesSig; delete nm.lastMsg; }
+      data.settings.market = nm; after(on ? "Cours automatiques activés." : "Cours automatiques désactivés.");
+      if (on) setTimeout(() => refreshMarket(false), 300);
+    } },
+  ]);
+  const cp = $("#mkCopy");
+  if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(yml); toast("Fichier du robot copié."); } catch { toast("Copie impossible ici : utilise le lien, le fichier y est déjà rempli."); } };
+}
+const tickerOf = (isin) => ((E.portfolio(data).lines[isin] || {}).ticker || E.KNOWN_TICKERS[isin] || "").trim().toUpperCase();
+// à chaque ouverture de l'appli : lit les cours relevés par le robot (une fois par session)
 function autoMarket() {
   const m = data && data.settings.market;
-  if (!m || !m.key || ui.mkRunning) return;
-  if (m.last && m.last.slice(0, 10) >= todayISO()) return;
-  refreshMarket(true);
+  if (!m || !m.robot || ui.mkDone || store.mode !== "gh") return;
+  ui.mkDone = true; refreshMarket(true);
 }
 async function refreshMarket(silent) {
-  const m = data.settings.market || {}, key = m.key; if (!key || ui.mkRunning) return;
+  const m0 = data.settings.market || {}; if (!m0.robot || ui.mkRunning) return;
+  if (store.mode !== "gh") { if (!silent) toast("Les cours automatiques demandent que tes données soient sur GitHub."); return; }
   const P = E.portfolio(data), PF = E.computePortfolio(data);
-  const todo = PF.open.filter((p) => tickerOf(p.isin));
-  const missing = PF.open.filter((p) => !tickerOf(p.isin)).map((p) => p.name);
-  if (!todo.length) { if (!silent) toast("Aucune ligne n'a de code de cotation : ajoute-le dans le détail de la ligne."); return; }
+  const todo = PF.open.filter((p) => tickerOf(p.isin)), missing = PF.open.filter((p) => !tickerOf(p.isin)).map((p) => p.name);
   ui.mkRunning = true;
-  const today = todayISO(), d0 = new Date(today + "T12:00:00Z");
-  const iso = (n) => new Date(d0.getTime() + n * 864e5).toISOString().slice(0, 10);
-  let calls = 0, ok = 0; const fail = [];
-  const get = async (url) => { calls++; const r = await fetch(url); if (!r.ok) throw new Error(r.status === 402 || r.status === 429 ? "quota du jour atteint" : r.status === 401 || r.status === 403 ? "clé refusée" : "erreur " + r.status); return r.json(); };
-  for (const p of todo) {
-    if (calls >= 18) { fail.push(p.name + " (quota)"); continue; }
-    const tk = tickerOf(p.isin), L = (P.lines[p.isin] = P.lines[p.isin] || { name: p.name, ticker: tk, kind: "Action" });
-    const lastAuto = (L.prices || []).filter((x) => x.src === "EODHD").map((x) => x.date).sort().pop();
-    try {
-      // clôtures des jours manqués (un an au plus, pas avant la première opération de la ligne)
-      if (!lastAuto || lastAuto < iso(-1)) {
-        let from = lastAuto ? iso(Math.round((Date.parse(lastAuto + "T12:00:00Z") - d0) / 864e5) + 1) : iso(-365);
-        if (p.first && from < p.first) from = p.first;
-        const rows = await get(`https://eodhd.com/api/eod/${encodeURIComponent(tk)}?api_token=${encodeURIComponent(key)}&fmt=json&from=${from}`);
-        if (Array.isArray(rows)) for (const x of rows) if (x && x.date && +x.close > 0) E.addLinePrice(data, p.isin, x.date, +x.close, "EODHD");
+  const lim = new Date(Date.parse(todayISO() + "T12:00:00Z") - 365 * 864e5).toISOString().slice(0, 10);
+  const msg = []; let added = 0, sig = m0.codesSig, maj = m0.maj;
+  try {
+    const lignes = todo.map((p) => ({ code: tickerOf(p.isin), depuis: p.first && p.first > lim ? p.first : lim })).sort((a, b) => (a.code < b.code ? -1 : 1));
+    const s = JSON.stringify(lignes);
+    if (s !== sig && lignes.length) { await ghPutJson("cours/codes.json", { info: "Liste écrite par Ardoise pour le robot des cours de bourse.", lignes }, "Ardoise : codes de cotation"); sig = s; }
+    const got = await ghGetJson("cours/cours.json");
+    if (!got) msg.push("le robot n'est pas encore passé");
+    else {
+      const j = got.json || {}, cours = j.cours || {}; maj = j.maj || maj;
+      const byCode = {};
+      for (const p of todo) {
+        const code = tickerOf(p.isin); byCode[code] = p.name;
+        const have = new Set(((P.lines[p.isin] || {}).prices || []).filter((x) => x.src === "EODHD").map((x) => x.date + "|" + x.value));
+        for (const row of cours[code] || []) {
+          const d = String(row[0] || ""), v = Math.round(+row[1] * 1e4) / 1e4;
+          if (!(v > 0) || (p.first && d < p.first) || have.has(d + "|" + v)) continue;
+          if (!E.addLinePrice(data, p.isin, d, v, "EODHD").error) added++;
+        }
+        if (!(cours[code] || []).length && !(j.erreurs || {})[code]) msg.push(`${p.name} : pas encore relevé`);
       }
-      const j = await get(`https://eodhd.com/api/real-time/${encodeURIComponent(tk)}?api_token=${encodeURIComponent(key)}&fmt=json`);
-      const v = parseFloat(j && j.close);
-      if (!Number.isFinite(v) || v <= 0) throw new Error("cours introuvable, code à vérifier");
-      E.addLinePrice(data, p.isin, j.timestamp ? new Date(j.timestamp * 1000).toISOString().slice(0, 10) : today, v, "EODHD");
-      ok++;
-    } catch (e) { fail.push(p.name + " (" + (e.message === "Failed to fetch" ? "service injoignable" : e.message) + ")"); if (/clé refusée|quota/.test(e.message)) break; }
-  }
+      for (const [k, v] of Object.entries(j.erreurs || {})) if (k === "*" || byCode[k]) msg.push(k === "*" ? "robot : " + v : `${byCode[k]} : ${v}`);
+    }
+  } catch (e) { msg.push(/Failed to fetch|NetworkError/.test(e.message) ? "GitHub injoignable" : e.message); }
   ui.mkRunning = false;
-  data.settings.market = { ...m, last: new Date().toISOString(), lastMsg: [ok ? `${ok} ligne${ok > 1 ? "s" : ""} à jour` : "", fail.length ? "échec : " + fail.join(", ") : "", missing.length ? `sans code : ${missing.join(", ")}` : ""].filter(Boolean).join(" · ") };
-  recompute(); markDirty(); render();
-  if (!silent || fail.length) toast(ok ? `Cours à jour pour ${ok} ligne${ok > 1 ? "s" : ""}${fail.length ? " · échec : " + fail.join(", ") : "."}` : "Aucun cours récupéré : " + fail.join(", "));
+  if (missing.length) msg.push("sans code : " + missing.join(", "));
+  const nm = { ...m0, codesSig: sig, maj, lastMsg: msg.join(" · ") }; delete nm.key;
+  const changed = added || JSON.stringify(nm) !== JSON.stringify(m0);
+  data.settings.market = nm;
+  if (changed) { recompute(); markDirty(); }
+  render();
+  if (!silent) toast(added ? `${added} cours de clôture ajouté${added > 1 ? "s" : ""}.` : msg.length ? msg[0] : "Cours déjà à jour.");
 }
 
 /* ---------------------------------------------------------------- sécurité : code de verrouillage et chiffrement */

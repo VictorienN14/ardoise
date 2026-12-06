@@ -107,7 +107,8 @@ function render() {
   $("#bToClass").hidden = !toCheck; $("#bToClass").textContent = toCheck; $("#bToClass").title = toCheck + " opérations à vérifier";
   ({ dash: renderDash, syn: renderSyn, ops: renderOps, links: renderLinks, pat: renderPat, bourse: renderBourse, set: renderSet }[ui.view] || renderDash)(main);
   // cours de bourse : mise à jour automatique une fois par jour, à la première ouverture
-  if (!ui.mkAuto) { ui.mkAuto = true; setTimeout(() => { try { autoMarket(); } catch (e) {} }, 1500); }
+  // cours de bourse relevés par le robot : lus une fois par session, dès que les données sont ouvertes
+  if (!ui.mkDone && !ui.mkSched && data && store.mode === "gh" && (data.settings.market || {}).robot) { ui.mkSched = true; setTimeout(() => { ui.mkSched = false; try { autoMarket(); } catch (e) {} }, 1500); }
 }
 
 /* ---------------------------------------------------------------- vue d'ensemble */
