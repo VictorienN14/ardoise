@@ -5001,7 +5001,7 @@ async function marketDialog() {
     <p class="sub" style="margin:0 0 6px">À faire une seule fois, sur PC c'est plus simple :</p>
     <ol class="soft" style="margin:0 0 8px;padding-left:18px">
       <li><b>Ta clé EODHD</b> : ${A(base + "/settings/secrets/actions/new", "ouvre cette page")}, nom <code>EODHD_KEY</code>, colle ta clé, puis « Add secret ».</li>
-      <li><b>Le robot</b> : ${A(`${base}/new/${encodeURIComponent(br)}?filename=.github/workflows/${ROBOT_FILE}&value=${encodeURIComponent(yml)}`, "ouvre cette page")} (le fichier est déjà rempli), puis « Commit changes ». Si la page arrive vide, nomme le fichier <code>.github/workflows/${ROBOT_FILE}</code> et colle-le : <button class="linkbtn" type="button" id="mkCopy">copier le fichier</button></li>
+      <li><b>Le robot</b> : <button class="linkbtn" type="button" id="mkCopy">copie le fichier</button>, puis ${A(`${base}/new/${encodeURIComponent(br)}?filename=.github/workflows/${ROBOT_FILE}`, "ouvre cette page")} : le nom du fichier est déjà rempli, colle le fichier dans la grande zone (Ctrl+V) et clique sur « Commit changes ».</li>
       <li><b>Ici</b> : coche la case ci-dessous et enregistre. Ardoise envoie au dépôt la liste des codes de cotation de tes lignes.</li>
       <li><b>Premier passage</b> : ${A(base + "/actions/workflows/" + ROBOT_FILE, "ouvre cette page")}, « Run workflow ». Une minute après, « Actualiser » dans Ardoise. Ensuite il tourne tout seul.</li>
     </ol>
@@ -5015,7 +5015,7 @@ async function marketDialog() {
     } },
   ]);
   const cp = $("#mkCopy");
-  if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(yml); toast("Fichier du robot copié."); } catch { toast("Copie impossible ici : utilise le lien, le fichier y est déjà rempli."); } };
+  if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(yml); toast("Fichier du robot copié."); } catch { toast("Copie impossible sur cet appareil : fais-le depuis ton PC."); } };
 }
 const tickerOf = (isin) => ((E.portfolio(data).lines[isin] || {}).ticker || E.KNOWN_TICKERS[isin] || "").trim().toUpperCase();
 // à chaque ouverture de l'appli : lit les cours relevés par le robot (une fois par session)
