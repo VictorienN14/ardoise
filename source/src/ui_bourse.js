@@ -61,6 +61,14 @@ function renderBourse(main) {
   const sectColor = (lab) => (lab === SECT_CASH ? "var(--ink3)" : `var(${(Object.values(E.SECTORS).find((S) => S.label === lab) || { color: "--ink3" }).color})`);
   const sectIcon = (lab) => (lab === SECT_CASH ? "piggy" : (Object.values(E.SECTORS).find((S) => S.label === lab) || { icon: "tag" }).icon);
   if (ui.pfSector && !bySect[ui.pfSector]) ui.pfSector = null;
+  // équilibre actions en direct / ETF / espèces
+  const isEtf = (p) => p.sector === "etf" || p.line.kind === "ETF";
+  const mix = [
+    { k: "Actions en direct", c: "var(--c1)", v: PF.open.filter((p) => !isEtf(p)).reduce((a, p) => a + (p.value || 0), 0), n: PF.open.filter((p) => !isEtf(p)).length },
+    { k: "ETF", c: "var(--c9)", v: PF.open.filter(isEtf).reduce((a, p) => a + (p.value || 0), 0), n: PF.open.filter(isEtf).length },
+    { k: "Espèces", c: "var(--ink3)", v: Math.max(0, T.cash || 0), n: null },
+  ].filter((m) => m.v > 0.5);
+  const mixSum = mix.reduce((a, m) => a + m.v, 0);
   const openShown = ui.pfSector ? PF.open.filter((p) => sectOf(p).label === ui.pfSector) : PF.open;
   const asOf = T.cashDate || PF.list.map((p) => p.priceDate).filter(Boolean).sort().pop();
   const years = PF.byYear;
@@ -76,7 +84,11 @@ function renderBourse(main) {
       <div><div class="k">Frais payés</div><div class="v num">${esc(eur0(T.fees))}</div><div class="s">courtage et taxes${T.accountFees ? ", frais du compte" : ""}${T.productFees ? ` · + ${esc(eur0(T.productFees))} de frais d'ETF` : ""}</div></div>
     </section>
     ${sectList.length ? `<section class="panel pad" style="margin-top:14px"><div class="chart-head"><div><div class="ttl"><h2>Répartition par secteur</h2>${IBTN}</div><div class="sub">Lignes au dernier cours connu, et espèces</div><div class="sub infotxt" hidden>Glisse le doigt autour de l'anneau pour lire chaque secteur ; touche un secteur pour n'afficher que ses lignes. Le secteur d'une ligne se change en touchant son icône.</div></div></div>
-      <div class="donut-wrap"><div class="chart" id="pfDonut"></div><div class="famlist" id="pfSect">${sectList.map(([f, v]) => `<div class="fam-i${ui.pfSector === f ? " on" : ""}" data-sectf="${esc(f)}" role="button" tabindex="0"><span class="av sm" style="--fc:${sectColor(f)}">${ic(sectIcon(f))}</span><span>${esc(f)}</span><span class="v">${esc(eur0(v))}</span><span class="p">${Math.round((v / sectSum) * 100)} %</span></div>`).join("")}</div></div></section>` : ""}
+      <div class="pfmix"><div class="donut-wrap"><div class="chart" id="pfDonut"></div><div class="famlist" id="pfSect">${sectList.map(([f, v]) => `<div class="fam-i${ui.pfSector === f ? " on" : ""}" data-sectf="${esc(f)}" role="button" tabindex="0"><span class="av sm" style="--fc:${sectColor(f)}">${ic(sectIcon(f))}</span><span>${esc(f)}</span><span class="v">${esc(eur0(v))}</span><span class="p">${Math.round((v / sectSum) * 100)} %</span></div>`).join("")}</div></div>
+      ${mixSum > 0 ? `<div class="mixbox"><h3>Actions, ETF et espèces</h3>
+        <div class="mixbar" role="img" aria-label="${esc(mix.map((m) => m.k + " " + Math.round((m.v / mixSum) * 100) + " %").join(", "))}">${mix.map((m) => `<span style="flex:${m.v} 1 0;background:${m.c}" title="${esc(m.k)} · ${esc(eur0(m.v))}"></span>`).join("")}</div>
+        <div class="mixrows">${mix.map((m) => `<div class="mixr"><i style="background:${m.c}"></i><span>${esc(m.k)}${m.n != null ? `<span class="muted"> · ${m.n} ligne${m.n > 1 ? "s" : ""}</span>` : ""}</span><b>${esc(eur0(m.v))}</b><span class="p">${Math.round((m.v / mixSum) * 100)} %</span></div>`).join("")}</div>
+        <p class="sub" style="margin:10px 0 0">${mix.find((m) => m.k === "ETF") ? `Les ETF sont déjà diversifiés : ${Math.round(((mix.find((m) => m.k === "ETF") || { v: 0 }).v / mixSum) * 100)} % de ton PEA suit un indice entier.` : "Aucun ETF : ton PEA repose uniquement sur des sociétés choisies une à une."}</p></div>` : ""}</div></section>` : ""}
     ${PF.series.length > 1 ? `<section class="panel pad" style="margin-top:14px"><div class="chart-head"><div><div class="ttl"><h2>Valeur et sommes investies</h2>${IBTN}</div><div class="sub">Fin de chaque mois${asOf ? " · dernier point au " + esc(dFR(asOf)) : ""}</div><div class="sub infotxt" hidden>La valeur compte chaque ligne au dernier cours connu à cette date (avis d'opéré, relevé titres ou cours saisi) plus les espèces. L'écart entre les deux courbes, c'est ton gain.</div></div>
       <div class="legend"><span><i style="background:var(--c1)"></i>Valeur du PEA</span><span><i class="dash"></i>Investi</span></div></div>
       <div class="chart" id="pfChart" style="height:240px"></div></section>` : ""}
