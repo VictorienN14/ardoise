@@ -413,6 +413,11 @@ tr.mark td{padding:6px 10px;background:var(--good-soft);color:var(--good);font-s
 .pfav .mono.l4{font-size:8.5px;letter-spacing:-.04em}.pfav.big .mono.l4{font-size:10px}
 .pfd .ftab{background:var(--panel);border-radius:8px}
 .pfev td:nth-child(2),.pfev th:nth-child(2){text-align:left}
+.chkb{border:1px solid var(--line2);border-radius:10px;margin-top:10px;padding:0 14px}.chkb>summary{list-style:none;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 0;cursor:pointer}.chkb>summary::-webkit-details-marker{display:none}
+.chkb>summary::after{content:"›";color:var(--muted);font-size:18px;transition:transform .15s}.chkb[open]>summary::after{transform:rotate(90deg)}.chkb>summary .st{margin-left:auto;white-space:nowrap}
+.chkb-t{display:flex;flex-direction:column;gap:2px;min-width:0}.chkb-t .sub{margin:0}.chkb[open]{padding-bottom:10px}.chkb-help{margin:0 0 6px}
+.chky{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line2);padding:8px 0;font-size:13.5px}.chky b{min-width:42px}.chky .st{margin-left:auto}
+.chkfoot{margin:14px 2px 0;font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .pfchk{border-top:1px solid var(--line2);padding:9px 0}.pfchk .h{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .pfchk .r{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:5px 0 0 12px;font-size:13px}.pfchk .r>span:first-child{font-weight:600;min-width:140px}
 .ftab{width:100%;border-collapse:collapse;font-size:13px}
@@ -4554,6 +4559,29 @@ function renderSet(main) {
   const fr = (a, b) => a.localeCompare(b, "fr");
   const used = {}; for (const t of data.tx) used[t.cat] = (used[t.cat] || 0) + 1;
   const famSel = (sel) => E.fams(data).map((f) => `<option${f.name === sel ? " selected" : ""}>${esc(f.name)}</option>`).join("");
+  // contrôle des soldes : un bloc repliable par compte, une ligne par année, le détail des années avec un écart
+  const chkRow = (c, i) => {
+        const st = c.raccord ? `<span class="st ok" title="Solde retrouvé après « ${esc(c.raccord.after)} » ; les écritures suivantes mènent au solde du relevé suivant.">✓ ${c.raccord.to ? "raccordé au relevé du " + esc(dFR(c.raccord.to)) : "solde retrouvé en cours de journée"}</span>`
+          : c.ok ? `<span class="st ok">✓ au centime</span>` : `<span class="st ko">✕ écart ${c.computed == null ? "" : esc(signed(c.computed - c.solde))}</span>`;
+        const row = `<tr class="${c.ok ? "" : "ko-row"}" id="chk-${i}"><td class="num">${esc(dFR(c.date))}</td><td>${esc((data.subs[c.sub] || {}).label || c.sub)}</td><td class="r">${esc(eur(c.solde))}</td><td class="r">${c.raccord ? esc(eur(c.solde)) : c.computed == null ? "—" : esc(eur(c.computed))}</td><td>${st}</td></tr>`;
+        if (c.ok) return row;
+        const d = c.computed == null ? null : Math.abs(c.computed - c.solde);
+        return row + `<tr class="ko-help"><td colspan="5"><div class="sub" style="margin-bottom:6px">${c.computed == null ? "Aucune opération de ce compte à cette date : un relevé manque peut-être avant celui-ci." : `Il manque une écriture, ou une écriture est en double. Souvent, une opération du montant de l'écart.`}</div>
+          <div class="row"><button class="btn small" type="button" data-chkops="${i}">Voir les opérations de la période</button>${d ? `<button class="btn small" type="button" data-chkamt="${i}">Chercher ${esc(eur(d))}</button>` : ""}</div></td></tr>`;
+  };
+  const chkBlocks = () => {
+    const by = {};
+    C.checks.forEach((c, i) => (by[c.sub] = by[c.sub] || []).push([c, i]));
+    const subsK = Object.keys(by);
+    if (!subsK.length) return `<p class="muted">Aucun relevé importé.</p>`;
+    return subsK.map((sub) => {
+      const list = by[sub], nKo = list.filter(([c]) => !c.ok).length, Y = {};
+      for (const it of list) (Y[it[0].date.slice(0, 4)] = Y[it[0].date.slice(0, 4)] || []).push(it);
+      const years = Object.keys(Y).sort().reverse().map((y) => { const its = Y[y], k = its.filter(([c]) => !c.ok).length;
+        return `<div class="chky${k ? " ko" : ""}"><b>${esc(y)}</b><span class="muted">${its.length} relevé${its.length > 1 ? "s" : ""}</span>${k ? `<span class="st ko">${k} écart${k > 1 ? "s" : ""}</span>` : `<span class="st ok">✓ au centime</span>`}</div>${k ? `<div class="tablewrap"><table class="checks stack"><thead><tr><th>Date</th><th>Compte</th><th class="r">Relevé</th><th class="r">Recalculé</th><th></th></tr></thead><tbody>${its.map(([c, i]) => chkRow(c, i)).join("")}</tbody></table></div>` : ""}`; }).join("");
+      return `<details class="chkb"${nKo ? " open" : ""}><summary><span class="chkb-t"><b>${esc((data.subs[sub] || {}).label || sub)}</b><span class="sub">${list.length} relevé${list.length > 1 ? "s" : ""}</span></span>${nKo ? `<span class="st ko">${nKo} écart${nKo > 1 ? "s" : ""}</span>` : `<span class="st ok">✓ tout correspond</span>`}</summary>${years}</details>`;
+    }).join("");
+  };
   main.innerHTML = `
     ${subHead("Mon compte et réglages", `<span class="acct-st ${esc($("#storeChip").className.replace("acctbtn", "").trim())}"><i></i>${esc($("#storeTxt").textContent)}</span> · suivi depuis le ${esc(dFR(data.startDate))}`)}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))">
@@ -4580,6 +4608,10 @@ function renderSet(main) {
       </section>
     </div>
     ${securityPanelHtml()}
+    <section class="panel pad" style="margin-top:14px" id="checksSec"><div class="ttl"><h2>Contrôles</h2>${IBTN}</div><p class="sub infotxt" hidden>Pour chaque compte, le solde recalculé à partir de tes opérations est comparé au solde imprimé sur chaque relevé. Pour le PEA, les quantités reconstituées à partir de tes ordres sont comparées à chaque relevé titres, et le solde espèces calculé à celui imprimé : un écart signale un document manquant, des actions gratuites ou des titres détenus avant tes premiers documents. Une ligne par année ; le détail ne s'ouvre que là où quelque chose ne tombe pas juste.</p>
+      ${chkBlocks()}
+      ${typeof pfChecksBlock === "function" ? pfChecksBlock() : ""}
+    </section>
     <section class="panel pad" style="margin-top:14px"><div class="cm-h"><h2>Catégories</h2>
       <div class="row"><input class="inl" id="newFam" placeholder="Nouvelle famille"><button class="btn small" id="addFam" type="button">Ajouter la famille</button></div></div>
       <p class="sub" style="margin:4px 0 12px">Touche un logo pour changer sa couleur ou son dessin. Renomme, déplace, fusionne ou supprime. Supprimer une catégorie demande où déplacer ses opérations (c'est une fusion). Les listes de choix sont triées par ordre alphabétique.</p>
@@ -4587,18 +4619,6 @@ function renderSet(main) {
         <div class="row"><button class="btn ghost small" data-fren="${esc(f.name)}" type="button">Renommer</button>${f.kind === "dep" ? `<button class="btn ghost small" data-fdel="${esc(f.name)}" type="button">Supprimer</button>` : ""}<input class="inl" placeholder="Nouvelle catégorie" data-newcat="${esc(f.name)}" style="width:170px"><button class="btn small" data-addcat="${esc(f.name)}" type="button">Ajouter</button></div></div>
         <div class="cm-list">${cs.map((c) => `<div class="cm-row"><button type="button" class="av sm avbtn" data-cicon="${esc(c.name)}" title="Changer le logo" style="--fc:var(--c${f.slot})">${ic(c.icon || f.icon)}</button><span>${esc(c.name)}<span class="n">${used[c.name] || 0} op.</span></span>${c.name === E.UNCLASSED || f.kind === "neutre" ? `<span></span>` : `<div class="row"><button class="btn ghost small" data-cren="${esc(c.name)}" type="button">Renommer</button><select class="inl" data-cmove="${esc(c.name)}" aria-label="Famille de ${esc(c.name)}">${famSel(f.name)}</select><button class="btn ghost small" data-cdel="${esc(c.name)}" type="button">Supprimer…</button></div>`}</div>`).join("")}</div></div>`; }).join("")}
     </section>
-    <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Contrôle des soldes</h2>${IBTN}</div><p class="sub infotxt" hidden>Le solde recalculé à partir de tes opérations, comparé au solde imprimé sur chaque relevé.</p>
-      <div class="tablewrap"><table class="checks stack"><thead><tr><th>Date</th><th>Compte</th><th class="r">Relevé</th><th class="r">Recalculé</th><th></th></tr></thead><tbody>
-      ${C.checks.map((c, i) => {
-        const st = c.raccord ? `<span class="st ok" title="Solde retrouvé après « ${esc(c.raccord.after)} » ; les écritures suivantes mènent au solde du relevé suivant.">✓ ${c.raccord.to ? "raccordé au relevé du " + esc(dFR(c.raccord.to)) : "solde retrouvé en cours de journée"}</span>`
-          : c.ok ? `<span class="st ok">✓ au centime</span>` : `<span class="st ko">✕ écart ${c.computed == null ? "" : esc(signed(c.computed - c.solde))}</span>`;
-        const row = `<tr class="${c.ok ? "" : "ko-row"}" id="chk-${i}"><td class="num">${esc(dFR(c.date))}</td><td>${esc((data.subs[c.sub] || {}).label || c.sub)}</td><td class="r">${esc(eur(c.solde))}</td><td class="r">${c.raccord ? esc(eur(c.solde)) : c.computed == null ? "—" : esc(eur(c.computed))}</td><td>${st}</td></tr>`;
-        if (c.ok) return row;
-        const d = c.computed == null ? null : Math.abs(c.computed - c.solde);
-        return row + `<tr class="ko-help"><td colspan="5"><div class="sub" style="margin-bottom:6px">${c.computed == null ? "Aucune opération de ce compte à cette date : un relevé manque peut-être avant celui-ci." : `Il manque une écriture, ou une écriture est en double. Souvent, une opération du montant de l'écart.`}</div>
-          <div class="row"><button class="btn small" type="button" data-chkops="${i}">Voir les opérations de la période</button>${d ? `<button class="btn small" type="button" data-chkamt="${i}">Chercher ${esc(eur(d))}</button>` : ""}</div></td></tr>`;
-      }).join("") || `<tr><td colspan="5" class="muted">Aucun relevé importé.</td></tr>`}
-      </tbody></table></div></section>
     <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Ce qu'Ardoise a appris <span class="muted" style="font-weight:400">· ${rules.length}</span></h2>${IBTN}</div><p class="sub infotxt" hidden>Un choix s'applique aux prochaines opérations du même marchand et aux opérations pas encore vérifiées. Les opérations vérifiées ne changent jamais. Pour PayPal et les intermédiaires, la règle tient aussi compte du montant.</p>
       <div class="tablewrap"><table class="checks rules"><tbody>${rules.map(([k, r]) => `<tr><td>${esc(r.example || k)}</td><td>${r.ask ? `<span class="tag warn">toujours demander</span>` : esc(r.cat || "")}</td><td class="muted">${r.ask ? "" : esc(E.TYPE_LABEL[r.type] || "")}</td><td class="r"><button class="btn ghost small" data-forget="${esc(k)}" type="button">Oublier</button></td></tr>`).join("") || `<tr><td class="muted">Rien pour l'instant.</td></tr>`}</tbody></table></div></section>
     <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Imports</h2>${IBTN}</div><p class="sub infotxt" hidden>Chaque relevé déposé, et les opérations qu'il a ajoutées.</p>
@@ -4619,6 +4639,7 @@ function renderSet(main) {
   const chkFrom = (c) => { const prev = C.checks.filter((x) => x.sub === c.sub && x.date < c.date && x.ok).pop(); return !prev ? "" : prev.raccord ? E.util.isoAdd(prev.date, -1) : prev.date; }; // relevé pris en cours de journée : on reprend toute sa journée
   $$("[data-chkops]").forEach((b) => (b.onclick = () => { const c = C.checks[+b.dataset.chkops]; ui.f = { ...emptyFilter(), acct: chkAsset(c), from: chkFrom(c), to: c.date }; go("ops"); }));
   $$("[data-chkamt]").forEach((b) => (b.onclick = () => { const c = C.checks[+b.dataset.chkamt]; ui.f = { ...emptyFilter(), acct: chkAsset(c), q: Math.abs(c.computed - c.solde).toFixed(2).replace(".", ",") }; go("ops"); }));
+  if (typeof bindPfChecks === "function") bindPfChecks();
   if (ui.focusCheck) { ui.focusCheck = false; const r = $(".ko-row"); if (r) setTimeout(() => { r.scrollIntoView({ block: "center", behavior: "smooth" }); r.classList.add("flash"); }, 60); }
   $("#logos").onchange = (e) => { data.settings.logos = e.target.checked; after(e.target.checked ? "Logos activés." : "Logos désactivés."); };
   const err = (m) => { if (m) toast(m); else after(); };
@@ -4770,16 +4791,7 @@ function renderBourse(main) {
       <div class="tablewrap"><table class="ftab stack"><thead><tr><th>Année</th><th>Versé</th><th>Dividendes</th><th>Courtage</th><th>TTF</th><th>Frais du compte</th><th>Frais d'ETF</th><th>Total frais</th></tr></thead><tbody>
       ${years.map((y) => { const tot = y.courtage + y.ttf + y.compte + y.produits; return `<tr><td><b>${esc(y.year)}</b>${y.stmt ? `<div class="sub">relevé BoursoBank : ${esc(eur(y.stmt.total))}</div>` : ""}</td><td>${y.invested ? esc(eur(y.invested)) : "–"}</td><td>${y.dividends ? esc(eur(y.dividends)) : "–"}</td><td>${esc(eur(y.courtage))}</td><td>${esc(eur(y.ttf))}</td><td>${y.compte ? esc(eur(y.compte)) : "–"}</td><td>${y.produits ? esc(eur(y.produits)) : "–"}</td><td><b>${esc(eur(tot))}</b></td></tr>`; }).join("")}
       </tbody></table></div></section>
-    <section class="panel pad" style="margin-top:14px" id="pfChecks"><div class="ttl"><h2>Contrôle</h2>${IBTN}</div><div class="sub infotxt" hidden>À chaque relevé titres, Ardoise compare les quantités qu'il reconstitue à partir de tes ordres avec celles du relevé, et ton solde espèces calculé avec celui imprimé. Un écart signale un document manquant, des actions gratuites ou des titres détenus avant tes premiers documents.</div>
-      ${PF.checks.length ? PF.checks.map((c) => `<div class="pfchk ${c.ok ? "ok" : "ko"}"><div class="h"><b>Relevé titres du ${esc(dFR(c.date))}</b> ${c.ok ? `<span class="st ok">✓ tout correspond</span>` : `<span class="st ko">${c.rows.length ? c.rows.length + " écart" + (c.rows.length > 1 ? "s" : "") : ""}${c.cashOk === false ? (c.rows.length ? " · " : "") + "espèces" : ""}</span>`}</div>
-        ${c.rows.map((r) => `<div class="r"><span>${esc(r.name)}</span><span class="muted">relevé ${esc(qtyFR(r.expected))} · calculé ${esc(qtyFR(r.computed))}</span>${r.repeat ? `<span class="muted">même écart qu'au relevé précédent</span>` : r.fix ? `<button class="btn small" data-fix="${esc(JSON.stringify({ ...r.fix, isin: r.isin, name: r.name }))}" type="button">Corriger…</button>` : `<span class="muted">${r.computed > r.expected ? "une vente manque (avis ou relevé espèces)" : ""}</span>`}</div>`).join("")}
-        ${c.cashOk === false ? `<div class="r"><span>Espèces</span><span class="muted">relevé ${esc(eur(c.cash))} · calculé ${esc(eur(c.cashComputed))}</span><span class="muted">un relevé espèces manque ?</span></div>` : ""}</div>`).join("") : `<p class="muted">Aucun relevé titres importé : ajoute-en au moins un pour vérifier tes quantités.</p>`}
-      ${PF.stmChecks.filter((s) => !s.ok || s.hole).map((s) => `<div class="pfchk ko"><div class="h"><b>Relevé espèces ${esc(dFR(s.from))} → ${esc(dFR(s.to))}</b> <span class="st ko">${s.hole ? "relevé manquant juste avant" : s.gap ? "solde de départ différent du relevé précédent" : "ne tombe pas juste"}</span></div></div>`).join("")}
-      ${PF.implied.length ? `<div class="pfchk"><div class="h"><b>Titres sans document</b> <span class="muted">déduits du relevé titres du ${esc(dFR(PF.implied[0].from))}</span></div>${PF.implied.map((e) => `<div class="r"><span>${esc(e.name)}</span><span class="muted">${esc(qtyFR(e.qty))} titre${e.qty > 1 ? "s" : ""} · ${e.late ? `apparu${e.qty > 1 ? "s" : ""} entre le ${esc(dFR(e.between[0]))} et le ${esc(dFR(e.between[1]))}${e.type === "gratuite" ? ", compté" + (e.qty > 1 ? "s" : "") + " comme action" + (e.qty > 1 ? "s" : "") + " gratuite" + (e.qty > 1 ? "s" : "") : ` · prix de revient ${esc(eur(e.qty ? e.cost / e.qty : 0))}`}` : `détenu${e.qty > 1 ? "s" : ""} avant tes premiers documents · prix de revient ${esc(eur(e.qty ? e.cost / e.qty : 0))}`}</span></div>`).join("")}<p class="sub" style="margin:6px 0 0 12px">Un avis d'opéré ou d'opération sur titres manque probablement à ces dates : importe-le pour remplacer cette estimation.</p></div>` : ""}
-      ${PF.orphans.length ? `<div class="pfchk ko"><div class="h"><b>Opérations du relevé espèces sans avis d'opéré</b> <span class="st ko">${PF.orphans.length}</span></div>${PF.orphans.map((r) => `<div class="r"><span>${esc(dFR(r.date))}</span><span class="muted">${r.kind === "achat" ? "achat" : "vente"} ${esc(r.name || "")} · ${esc(eur(Math.abs(r.amount)))} · quantité illisible : ajoute l'avis d'opéré de ce jour-là</span></div>`).join("")}</div>` : ""}
-      ${PF.ostLog.length ? `<details class="pfchk"><summary><b>Opérations sur titres</b> <span class="muted">${PF.ostLog.length} · ce qu'Ardoise en a fait</span></summary>${PF.ostLog.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((o) => `<div class="r"><span>${esc(dFR(o.date))}</span><span class="muted">${esc(o.type)} · ${esc(o.name || o.isin || "")}</span><span>${o.effect === "gratuite" ? `+${esc(qtyFR(o.credited))} titre${o.credited > 1 ? "s" : ""} sur « ${esc(o.lineName || "")} »` : o.effect === "ratio" ? `${o.num} pour ${o.den} sur « ${esc(o.lineName || "")} »` : o.effect === "doublon" ? "même regroupement, déjà compté" : o.effect === "info" ? "information, sans effet sur les quantités" : `<span class="neg">non prise en compte</span>`}</span></div>`).join("")}</details>` : ""}
-      ${PF.ost.filter((o) => !o.handled).map((o) => `<div class="pfchk ko"><div class="h"><b>Opération sur titres du ${esc(dFR(o.date))}</b> <span class="st ko">non prise en compte</span></div><div class="r"><span>${esc(o.name || o.isin)}</span><span class="muted">${esc(o.type)} : envoie-moi ce document pour qu'Ardoise apprenne à le lire</span></div></div>`).join("")}
-      ${(P.adjust || []).length ? `<h3 style="margin:14px 0 6px;font-size:13px">Corrections ajoutées</h3>${P.adjust.map((a) => `<div class="pfchk"><div class="r"><span>${esc(a.name)}</span><span class="muted">${a.kind === "gratuite" ? "actions gratuites" : "position d'avant tes documents"} · ${esc(qtyFR(a.qty))} au ${esc(dFR(a.date))}${a.cost ? " · " + esc(eur(a.cost)) : ""}</span><button class="btn ghost small" data-unadj="${esc(a.id)}" type="button">Retirer</button></div></div>`).join("")}` : ""}
+    <p class="chkfoot">${ko.length || stmKo.length || orphanN ? `<span class="st ko">⚠ ${ko.length + stmKo.length + orphanN} point${ko.length + stmKo.length + orphanN > 1 ? "s" : ""} à regarder</span>` : `<span class="st ok">✓</span> ${PF.checks.length + PF.stmChecks.length} relevé${PF.checks.length + PF.stmChecks.length > 1 ? "s" : ""} vérifié${PF.checks.length + PF.stmChecks.length > 1 ? "s" : ""}, tout correspond`} · <button class="linkbtn" data-tochecks type="button">Voir le détail</button></p>
     </section>`;
   const nameOf = (k) => (PF.list.find((x) => x.isin === k) || {}).name || k;
   $$("[data-price]").forEach((i) => { i.onclick = (e) => e.stopPropagation(); i.onchange = () => { const v = parseFloat(String(i.value).replace(",", ".")); if (!(v > 0)) return; const r = E.addLinePrice(data, i.dataset.price, todayISO(), v, "saisi"); if (r.error) return toast(r.error); after("Cours du jour enregistré."); }; });
@@ -4792,9 +4804,7 @@ function renderBourse(main) {
   $$("[data-tick]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); tickerDialog(b.dataset.tick, nameOf(b.dataset.tick)); }));
   $$("[data-allops]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); ui.pfAllOps = ui.pfAllOps === b.dataset.allops ? null : b.dataset.allops; render(); }));
   const so = $("#pfSort"); if (so) so.onchange = () => { ui.pfSort = so.value; render(); };
-  $$("[data-fix]").forEach((b) => (b.onclick = () => fixDialog(JSON.parse(b.dataset.fix))));
-  $$("[data-unadj]").forEach((b) => (b.onclick = () => { E.delAdjust(data, b.dataset.unadj); after("Correction retirée."); }));
-  const tc = $("#toChecks"); if (tc) tc.onclick = () => $("#pfChecks").scrollIntoView({ behavior: "smooth" });
+  $$("#toChecks,[data-tochecks]").forEach((b) => (b.onclick = () => { ui.focusPea = true; go("set"); }));
   $("#mkSet").onclick = marketDialog;
   $$("[data-sect]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); sectorDialog(b.dataset.sect); }));
   const pickSect = (f) => { if (f === SECT_CASH) return; ui.pfSector = ui.pfSector === f ? null : f; render(); };
@@ -5110,6 +5120,40 @@ async function refreshMarket(silent) {
   if (changed) { recompute(); markDirty(); }
   render();
   if (!silent) toast(added ? `${added} cours de clôture ajouté${added > 1 ? "s" : ""}.` : msg.length ? msg[0] : "Cours déjà à jour.");
+}
+
+/* ---------------------------------------------------------------- contrôles du PEA (Réglages › Contrôles) */
+// un bloc repliable : une ligne par année, le détail seulement là où quelque chose cloche
+function pfChecksBlock() {
+  const P = E.portfolio(data), PF = E.computePortfolio(data);
+  if (!PF.hasData) return "";
+  const seenFix = new Set();
+  for (const c of PF.checks) for (const r of c.rows) { const k = r.isin + "|" + (r.expected - r.computed); r.repeat = seenFix.has(k); seenFix.add(k); }
+  const cKo = (c) => (!c.ok && c.rows.some((r) => !r.repeat)) || c.cashOk === false, sKo = (s) => !s.ok || s.hole;
+  const unhandled = PF.ost.filter((o) => !o.handled);
+  const nKo = PF.checks.filter(cKo).length + PF.stmChecks.filter(sKo).length + PF.orphans.length + unhandled.length;
+  const titresHtml = (c) => `<div class="pfchk ${c.ok ? "ok" : "ko"}"><div class="h"><b>Relevé titres du ${esc(dFR(c.date))}</b> ${c.ok ? `<span class="st ok">✓ tout correspond</span>` : `<span class="st ko">${c.rows.length ? c.rows.length + " écart" + (c.rows.length > 1 ? "s" : "") : ""}${c.cashOk === false ? (c.rows.length ? " · " : "") + "espèces" : ""}</span>`}</div>
+        ${c.rows.map((r) => `<div class="r"><span>${esc(r.name)}</span><span class="muted">relevé ${esc(qtyFR(r.expected))} · calculé ${esc(qtyFR(r.computed))}</span>${r.repeat ? `<span class="muted">même écart qu'au relevé précédent</span>` : r.fix ? `<button class="btn small" data-fix="${esc(JSON.stringify({ ...r.fix, isin: r.isin, name: r.name }))}" type="button">Corriger…</button>` : `<span class="muted">${r.computed > r.expected ? "une vente manque (avis ou relevé espèces)" : ""}</span>`}</div>`).join("")}
+        ${c.cashOk === false ? `<div class="r"><span>Espèces</span><span class="muted">relevé ${esc(eur(c.cash))} · calculé ${esc(eur(c.cashComputed))}</span><span class="muted">un relevé espèces manque ?</span></div>` : ""}</div>`;
+  const stmHtml = (s) => `<div class="pfchk ko"><div class="h"><b>Relevé espèces ${esc(dFR(s.from))} → ${esc(dFR(s.to))}</b> <span class="st ko">${s.hole ? "relevé manquant juste avant" : s.gap ? "solde de départ différent du relevé précédent" : "ne tombe pas juste"}</span></div></div>`;
+  const Y = {};
+  for (const c of PF.checks) { const y = (Y[c.date.slice(0, 4)] = Y[c.date.slice(0, 4)] || { t: 0, s: 0, ko: [] }); y.t++; if (cKo(c)) y.ko.push(titresHtml(c)); }
+  for (const s of PF.stmChecks) { const k = String(s.to || s.from || "").slice(0, 4); if (!k) continue; const y = (Y[k] = Y[k] || { t: 0, s: 0, ko: [] }); y.s++; if (sKo(s)) y.ko.push(stmHtml(s)); }
+  const plural = (n, w) => `${n} ${w}${n > 1 ? "s" : ""}`;
+  const years = Object.keys(Y).sort().reverse().map((k) => { const y = Y[k]; return `<div class="chky${y.ko.length ? " ko" : ""}"><b>${esc(k)}</b><span class="muted">${[y.t ? plural(y.t, "relevé") + " titres" : "", y.s ? plural(y.s, "relevé") + " espèces" : ""].filter(Boolean).join(" · ")}</span>${y.ko.length ? `<span class="st ko">${plural(y.ko.length, "écart")}</span>` : `<span class="st ok">✓</span>`}</div>${y.ko.join("")}`; }).join("");
+  return `<details class="chkb" id="pfChecks"${nKo || ui.focusPea ? " open" : ""}><summary><span class="chkb-t"><b>PEA BoursoBank</b><span class="sub">${plural(PF.checks.length, "relevé")} titres · ${plural(PF.stmChecks.length, "relevé")} espèces</span></span>${nKo ? `<span class="st ko">${plural(nKo, "point")} à regarder</span>` : `<span class="st ok">✓ tout correspond</span>`}</summary>
+    ${PF.checks.length ? years : `<p class="muted">Aucun relevé titres importé : ajoute-en au moins un pour vérifier tes quantités.</p>`}
+    ${PF.orphans.length ? `<div class="pfchk ko"><div class="h"><b>Opérations du relevé espèces sans avis d'opéré</b> <span class="st ko">${PF.orphans.length}</span></div>${PF.orphans.map((r) => `<div class="r"><span>${esc(dFR(r.date))}</span><span class="muted">${r.kind === "achat" ? "achat" : "vente"} ${esc(r.name || "")} · ${esc(eur(Math.abs(r.amount)))} · quantité illisible : ajoute l'avis d'opéré de ce jour-là</span></div>`).join("")}</div>` : ""}
+    ${unhandled.map((o) => `<div class="pfchk ko"><div class="h"><b>Opération sur titres du ${esc(dFR(o.date))}</b> <span class="st ko">non prise en compte</span></div><div class="r"><span>${esc(o.name || o.isin)}</span><span class="muted">${esc(o.type)} : envoie-moi ce document pour qu'Ardoise apprenne à le lire</span></div></div>`).join("")}
+    ${PF.implied.length ? `<details class="pfchk"><summary><b>Titres sans document</b> <span class="muted">${PF.implied.length} · déduits des relevés titres</span></summary>${PF.implied.map((e) => `<div class="r"><span>${esc(e.name)}</span><span class="muted">${esc(qtyFR(e.qty))} titre${e.qty > 1 ? "s" : ""} · ${e.late ? `apparu${e.qty > 1 ? "s" : ""} entre le ${esc(dFR(e.between[0]))} et le ${esc(dFR(e.between[1]))}${e.type === "gratuite" ? ", compté" + (e.qty > 1 ? "s" : "") + " comme action" + (e.qty > 1 ? "s" : "") + " gratuite" + (e.qty > 1 ? "s" : "") : ` · prix de revient ${esc(eur(e.qty ? e.cost / e.qty : 0))}`}` : `détenu${e.qty > 1 ? "s" : ""} avant tes premiers documents · prix de revient ${esc(eur(e.qty ? e.cost / e.qty : 0))}`}</span></div>`).join("")}<p class="sub" style="margin:6px 0 0 12px">Un avis d'opéré ou d'opération sur titres manque probablement à ces dates : importe-le pour remplacer cette estimation.</p></details>` : ""}
+    ${PF.ostLog.length ? `<details class="pfchk"><summary><b>Opérations sur titres</b> <span class="muted">${PF.ostLog.length} · ce qu'Ardoise en a fait</span></summary>${PF.ostLog.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((o) => `<div class="r"><span>${esc(dFR(o.date))}</span><span class="muted">${esc(o.type)} · ${esc(o.name || o.isin || "")}</span><span>${o.effect === "gratuite" ? `+${esc(qtyFR(o.credited))} titre${o.credited > 1 ? "s" : ""} sur « ${esc(o.lineName || "")} »` : o.effect === "ratio" ? `${o.num} pour ${o.den} sur « ${esc(o.lineName || "")} »` : o.effect === "doublon" ? "même regroupement, déjà compté" : o.effect === "info" ? "information, sans effet sur les quantités" : `<span class="neg">non prise en compte</span>`}</span></div>`).join("")}</details>` : ""}
+    ${(P.adjust || []).length ? `<details class="pfchk" open><summary><b>Corrections ajoutées</b> <span class="muted">${P.adjust.length}</span></summary>${P.adjust.map((a) => `<div class="r"><span>${esc(a.name)}</span><span class="muted">${a.kind === "gratuite" ? "actions gratuites" : "position d'avant tes documents"} · ${esc(qtyFR(a.qty))} au ${esc(dFR(a.date))}${a.cost ? " · " + esc(eur(a.cost)) : ""}</span><button class="btn ghost small" data-unadj="${esc(a.id)}" type="button">Retirer</button></div>`).join("")}</details>` : ""}
+  </details>`;
+}
+function bindPfChecks() {
+  $$("[data-fix]").forEach((b) => (b.onclick = () => fixDialog(JSON.parse(b.dataset.fix))));
+  $$("[data-unadj]").forEach((b) => (b.onclick = () => { E.delAdjust(data, b.dataset.unadj); after("Correction retirée."); }));
+  if (ui.focusPea) { ui.focusPea = false; const el = $("#pfChecks"); if (el) setTimeout(() => { el.open = true; el.scrollIntoView({ block: "start", behavior: "smooth" }); }, 60); }
 }
 
 /* ---------------------------------------------------------------- sécurité : code de verrouillage et chiffrement */

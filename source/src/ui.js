@@ -860,6 +860,29 @@ function renderSet(main) {
   const fr = (a, b) => a.localeCompare(b, "fr");
   const used = {}; for (const t of data.tx) used[t.cat] = (used[t.cat] || 0) + 1;
   const famSel = (sel) => E.fams(data).map((f) => `<option${f.name === sel ? " selected" : ""}>${esc(f.name)}</option>`).join("");
+  // contrôle des soldes : un bloc repliable par compte, une ligne par année, le détail des années avec un écart
+  const chkRow = (c, i) => {
+        const st = c.raccord ? `<span class="st ok" title="Solde retrouvé après « ${esc(c.raccord.after)} » ; les écritures suivantes mènent au solde du relevé suivant.">✓ ${c.raccord.to ? "raccordé au relevé du " + esc(dFR(c.raccord.to)) : "solde retrouvé en cours de journée"}</span>`
+          : c.ok ? `<span class="st ok">✓ au centime</span>` : `<span class="st ko">✕ écart ${c.computed == null ? "" : esc(signed(c.computed - c.solde))}</span>`;
+        const row = `<tr class="${c.ok ? "" : "ko-row"}" id="chk-${i}"><td class="num">${esc(dFR(c.date))}</td><td>${esc((data.subs[c.sub] || {}).label || c.sub)}</td><td class="r">${esc(eur(c.solde))}</td><td class="r">${c.raccord ? esc(eur(c.solde)) : c.computed == null ? "—" : esc(eur(c.computed))}</td><td>${st}</td></tr>`;
+        if (c.ok) return row;
+        const d = c.computed == null ? null : Math.abs(c.computed - c.solde);
+        return row + `<tr class="ko-help"><td colspan="5"><div class="sub" style="margin-bottom:6px">${c.computed == null ? "Aucune opération de ce compte à cette date : un relevé manque peut-être avant celui-ci." : `Il manque une écriture, ou une écriture est en double. Souvent, une opération du montant de l'écart.`}</div>
+          <div class="row"><button class="btn small" type="button" data-chkops="${i}">Voir les opérations de la période</button>${d ? `<button class="btn small" type="button" data-chkamt="${i}">Chercher ${esc(eur(d))}</button>` : ""}</div></td></tr>`;
+  };
+  const chkBlocks = () => {
+    const by = {};
+    C.checks.forEach((c, i) => (by[c.sub] = by[c.sub] || []).push([c, i]));
+    const subsK = Object.keys(by);
+    if (!subsK.length) return `<p class="muted">Aucun relevé importé.</p>`;
+    return subsK.map((sub) => {
+      const list = by[sub], nKo = list.filter(([c]) => !c.ok).length, Y = {};
+      for (const it of list) (Y[it[0].date.slice(0, 4)] = Y[it[0].date.slice(0, 4)] || []).push(it);
+      const years = Object.keys(Y).sort().reverse().map((y) => { const its = Y[y], k = its.filter(([c]) => !c.ok).length;
+        return `<div class="chky${k ? " ko" : ""}"><b>${esc(y)}</b><span class="muted">${its.length} relevé${its.length > 1 ? "s" : ""}</span>${k ? `<span class="st ko">${k} écart${k > 1 ? "s" : ""}</span>` : `<span class="st ok">✓ au centime</span>`}</div>${k ? `<div class="tablewrap"><table class="checks stack"><thead><tr><th>Date</th><th>Compte</th><th class="r">Relevé</th><th class="r">Recalculé</th><th></th></tr></thead><tbody>${its.map(([c, i]) => chkRow(c, i)).join("")}</tbody></table></div>` : ""}`; }).join("");
+      return `<details class="chkb"${nKo ? " open" : ""}><summary><span class="chkb-t"><b>${esc((data.subs[sub] || {}).label || sub)}</b><span class="sub">${list.length} relevé${list.length > 1 ? "s" : ""}</span></span>${nKo ? `<span class="st ko">${nKo} écart${nKo > 1 ? "s" : ""}</span>` : `<span class="st ok">✓ tout correspond</span>`}</summary>${years}</details>`;
+    }).join("");
+  };
   main.innerHTML = `
     ${subHead("Mon compte et réglages", `<span class="acct-st ${esc($("#storeChip").className.replace("acctbtn", "").trim())}"><i></i>${esc($("#storeTxt").textContent)}</span> · suivi depuis le ${esc(dFR(data.startDate))}`)}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr))">
@@ -886,6 +909,10 @@ function renderSet(main) {
       </section>
     </div>
     ${securityPanelHtml()}
+    <section class="panel pad" style="margin-top:14px" id="checksSec"><div class="ttl"><h2>Contrôles</h2>${IBTN}</div><p class="sub infotxt" hidden>Pour chaque compte, le solde recalculé à partir de tes opérations est comparé au solde imprimé sur chaque relevé. Pour le PEA, les quantités reconstituées à partir de tes ordres sont comparées à chaque relevé titres, et le solde espèces calculé à celui imprimé : un écart signale un document manquant, des actions gratuites ou des titres détenus avant tes premiers documents. Une ligne par année ; le détail ne s'ouvre que là où quelque chose ne tombe pas juste.</p>
+      ${chkBlocks()}
+      ${typeof pfChecksBlock === "function" ? pfChecksBlock() : ""}
+    </section>
     <section class="panel pad" style="margin-top:14px"><div class="cm-h"><h2>Catégories</h2>
       <div class="row"><input class="inl" id="newFam" placeholder="Nouvelle famille"><button class="btn small" id="addFam" type="button">Ajouter la famille</button></div></div>
       <p class="sub" style="margin:4px 0 12px">Touche un logo pour changer sa couleur ou son dessin. Renomme, déplace, fusionne ou supprime. Supprimer une catégorie demande où déplacer ses opérations (c'est une fusion). Les listes de choix sont triées par ordre alphabétique.</p>
@@ -893,18 +920,6 @@ function renderSet(main) {
         <div class="row"><button class="btn ghost small" data-fren="${esc(f.name)}" type="button">Renommer</button>${f.kind === "dep" ? `<button class="btn ghost small" data-fdel="${esc(f.name)}" type="button">Supprimer</button>` : ""}<input class="inl" placeholder="Nouvelle catégorie" data-newcat="${esc(f.name)}" style="width:170px"><button class="btn small" data-addcat="${esc(f.name)}" type="button">Ajouter</button></div></div>
         <div class="cm-list">${cs.map((c) => `<div class="cm-row"><button type="button" class="av sm avbtn" data-cicon="${esc(c.name)}" title="Changer le logo" style="--fc:var(--c${f.slot})">${ic(c.icon || f.icon)}</button><span>${esc(c.name)}<span class="n">${used[c.name] || 0} op.</span></span>${c.name === E.UNCLASSED || f.kind === "neutre" ? `<span></span>` : `<div class="row"><button class="btn ghost small" data-cren="${esc(c.name)}" type="button">Renommer</button><select class="inl" data-cmove="${esc(c.name)}" aria-label="Famille de ${esc(c.name)}">${famSel(f.name)}</select><button class="btn ghost small" data-cdel="${esc(c.name)}" type="button">Supprimer…</button></div>`}</div>`).join("")}</div></div>`; }).join("")}
     </section>
-    <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Contrôle des soldes</h2>${IBTN}</div><p class="sub infotxt" hidden>Le solde recalculé à partir de tes opérations, comparé au solde imprimé sur chaque relevé.</p>
-      <div class="tablewrap"><table class="checks stack"><thead><tr><th>Date</th><th>Compte</th><th class="r">Relevé</th><th class="r">Recalculé</th><th></th></tr></thead><tbody>
-      ${C.checks.map((c, i) => {
-        const st = c.raccord ? `<span class="st ok" title="Solde retrouvé après « ${esc(c.raccord.after)} » ; les écritures suivantes mènent au solde du relevé suivant.">✓ ${c.raccord.to ? "raccordé au relevé du " + esc(dFR(c.raccord.to)) : "solde retrouvé en cours de journée"}</span>`
-          : c.ok ? `<span class="st ok">✓ au centime</span>` : `<span class="st ko">✕ écart ${c.computed == null ? "" : esc(signed(c.computed - c.solde))}</span>`;
-        const row = `<tr class="${c.ok ? "" : "ko-row"}" id="chk-${i}"><td class="num">${esc(dFR(c.date))}</td><td>${esc((data.subs[c.sub] || {}).label || c.sub)}</td><td class="r">${esc(eur(c.solde))}</td><td class="r">${c.raccord ? esc(eur(c.solde)) : c.computed == null ? "—" : esc(eur(c.computed))}</td><td>${st}</td></tr>`;
-        if (c.ok) return row;
-        const d = c.computed == null ? null : Math.abs(c.computed - c.solde);
-        return row + `<tr class="ko-help"><td colspan="5"><div class="sub" style="margin-bottom:6px">${c.computed == null ? "Aucune opération de ce compte à cette date : un relevé manque peut-être avant celui-ci." : `Il manque une écriture, ou une écriture est en double. Souvent, une opération du montant de l'écart.`}</div>
-          <div class="row"><button class="btn small" type="button" data-chkops="${i}">Voir les opérations de la période</button>${d ? `<button class="btn small" type="button" data-chkamt="${i}">Chercher ${esc(eur(d))}</button>` : ""}</div></td></tr>`;
-      }).join("") || `<tr><td colspan="5" class="muted">Aucun relevé importé.</td></tr>`}
-      </tbody></table></div></section>
     <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Ce qu'Ardoise a appris <span class="muted" style="font-weight:400">· ${rules.length}</span></h2>${IBTN}</div><p class="sub infotxt" hidden>Un choix s'applique aux prochaines opérations du même marchand et aux opérations pas encore vérifiées. Les opérations vérifiées ne changent jamais. Pour PayPal et les intermédiaires, la règle tient aussi compte du montant.</p>
       <div class="tablewrap"><table class="checks rules"><tbody>${rules.map(([k, r]) => `<tr><td>${esc(r.example || k)}</td><td>${r.ask ? `<span class="tag warn">toujours demander</span>` : esc(r.cat || "")}</td><td class="muted">${r.ask ? "" : esc(E.TYPE_LABEL[r.type] || "")}</td><td class="r"><button class="btn ghost small" data-forget="${esc(k)}" type="button">Oublier</button></td></tr>`).join("") || `<tr><td class="muted">Rien pour l'instant.</td></tr>`}</tbody></table></div></section>
     <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Imports</h2>${IBTN}</div><p class="sub infotxt" hidden>Chaque relevé déposé, et les opérations qu'il a ajoutées.</p>
@@ -925,6 +940,7 @@ function renderSet(main) {
   const chkFrom = (c) => { const prev = C.checks.filter((x) => x.sub === c.sub && x.date < c.date && x.ok).pop(); return !prev ? "" : prev.raccord ? E.util.isoAdd(prev.date, -1) : prev.date; }; // relevé pris en cours de journée : on reprend toute sa journée
   $$("[data-chkops]").forEach((b) => (b.onclick = () => { const c = C.checks[+b.dataset.chkops]; ui.f = { ...emptyFilter(), acct: chkAsset(c), from: chkFrom(c), to: c.date }; go("ops"); }));
   $$("[data-chkamt]").forEach((b) => (b.onclick = () => { const c = C.checks[+b.dataset.chkamt]; ui.f = { ...emptyFilter(), acct: chkAsset(c), q: Math.abs(c.computed - c.solde).toFixed(2).replace(".", ",") }; go("ops"); }));
+  if (typeof bindPfChecks === "function") bindPfChecks();
   if (ui.focusCheck) { ui.focusCheck = false; const r = $(".ko-row"); if (r) setTimeout(() => { r.scrollIntoView({ block: "center", behavior: "smooth" }); r.classList.add("flash"); }, 60); }
   $("#logos").onchange = (e) => { data.settings.logos = e.target.checked; after(e.target.checked ? "Logos activés." : "Logos désactivés."); };
   const err = (m) => { if (m) toast(m); else after(); };
