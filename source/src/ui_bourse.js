@@ -10,10 +10,11 @@ const triTone = (p) => { const n = heldDays(p); return tone(n != null && n < 30 
 /* secteur et logo d'une ligne */
 const SECT_CASH = "Espèces";
 const sectOf = (p) => E.SECTORS[p.sector] || { label: "Secteur à choisir", color: "--ink3", icon: "tag" };
-function pfAvatar(p) {
+function pfAvatar(p, big) {
   const S = sectOf(p), logos = data.settings.pfLogos !== false;
-  const inner = logos && p.domain ? `<img src="https://icons.duckduckgo.com/ip3/${esc(p.domain)}.ico" alt="" loading="lazy" onerror="this.replaceWith(document.createRange().createContextualFragment(this.dataset.f))" data-f='${ic(S.icon).replace(/'/g, "&#39;")}'>` : ic(S.icon);
-  return `<button class="av sm avbtn pfav" type="button" data-sect="${esc(p.isin)}" style="--fc:var(${S.color})" title="${esc(S.label)} · changer le secteur ou le logo">${inner}</button>`;
+  const mono = `<span class="mono${String(p.mono || "").length > 3 ? " l4" : ""}">${esc(p.mono || "?")}</span>`;
+  const inner = logos && p.domain ? `<img src="https://icons.duckduckgo.com/ip3/${esc(p.domain)}.ico" alt="" loading="lazy" onerror="this.parentNode.classList.add('nologo');this.replaceWith(document.createRange().createContextualFragment(this.dataset.f))" data-f='${mono.replace(/'/g, "&#39;")}'>` : mono;
+  return `<span class="pfav${big ? " big" : ""}${logos && p.domain ? "" : " nologo"}" style="--fc:var(${S.color})" title="${esc(S.label)}">${inner}</span>`;
 }
 function sectorDialog(isin) {
   const P = E.portfolio(data), PF = E.computePortfolio(data), p = PF.list.find((x) => x.isin === isin); if (!p) return;
@@ -21,22 +22,20 @@ function sectorDialog(isin) {
   let cur = p.sector;
   dialog(p.name, `<div class="eyebrow" style="margin-bottom:6px">Secteur</div>
     <div class="sectpick">${Object.entries(E.SECTORS).map(([k, S]) => `<button type="button" class="sectb${k === cur ? " on" : ""}" data-k="${k}" style="--fc:var(${S.color})"><span class="av sm">${ic(S.icon)}</span>${esc(S.label)}</button>`).join("")}</div>
-    <label class="field" style="margin-top:12px">Site de la société, pour le logo<input id="sDom" value="${esc(L.domain || p.domain || "")}" placeholder="ex. airliquide.com" autocomplete="off"></label>
-    <label class="switch" style="margin-top:10px"><input type="checkbox" id="sLogos"${data.settings.pfLogos !== false ? " checked" : ""}> <span>Logos des sociétés <span class="muted">(DuckDuckGo)</span></span></label>`,
+    <div class="eyebrow" style="margin:14px 0 6px">Logo</div>
+    <label class="check"><input type="radio" name="sLg" value="logo"${L.noLogo ? "" : " checked"}> <span>Icône du site de la société</span></label>
+    <label class="field" style="margin:6px 0 0 24px">Site<input id="sDom" value="${esc(L.domain || (L.noLogo ? "" : p.domain) || "")}" placeholder="ex. airliquide.com" autocomplete="off"></label>
+    <label class="check" style="margin-top:6px"><input type="radio" name="sLg" value="none"${L.noLogo ? " checked" : ""}> <span>Pas de logo : initiales sur la couleur du secteur <span class="pfav" style="--fc:var(${(E.SECTORS[cur] || { color: "--ink3" }).color});width:24px;height:24px;vertical-align:middle"><span class="mono" style="font-size:9px">${esc(p.mono)}</span></span></span></label>
+    <label class="switch" style="margin-top:12px"><input type="checkbox" id="sLogos"${data.settings.pfLogos !== false ? " checked" : ""}> <span>Logos pour toutes les sociétés <span class="muted">(fournis par DuckDuckGo)</span></span></label>`,
   [{ label: "Annuler" }, { label: "Enregistrer", primary: true, fn: () => {
     if (cur) L.sector = cur;
     const dom = $("#sDom").value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
     if (dom && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(dom)) { toast("Site incorrect (ex. airliquide.com)."); return true; }
+    L.noLogo = ($("input[name=sLg]:checked") || {}).value === "none";
     L.domain = dom || null; data.settings.pfLogos = $("#sLogos").checked;
     after("Ligne mise à jour.");
   } }]);
   $$(".sectb").forEach((b) => (b.onclick = () => { cur = b.dataset.k; $$(".sectb").forEach((x) => x.classList.toggle("on", x === b)); }));
-}
-function lineLinks(p) {
-  if (/^NOM:/.test(p.isin)) return "";
-  const nm = encodeURIComponent(p.line.name || p.name);
-  const fiche = p.line.kind === "ETF" ? `https://www.justetf.com/fr/etf-profile.html?isin=${p.isin}` : `https://www.boursorama.com/recherche/?query=${p.isin}`;
-  return `<span class="links"><a href="${fiche}" target="_blank" rel="noopener">Fiche</a><a href="https://news.google.com/search?q=${nm}&hl=fr&gl=FR&ceid=FR:fr" target="_blank" rel="noopener">Actualités</a></span>`;
 }
 function renderBourse(main) {
   const P = E.portfolio(data), PF = E.computePortfolio(data), T = PF.totals;
@@ -70,6 +69,8 @@ function renderBourse(main) {
   ].filter((m) => m.v > 0.5);
   const mixSum = mix.reduce((a, m) => a + m.v, 0);
   const openShown = ui.pfSector ? PF.open.filter((p) => sectOf(p).label === ui.pfSector) : PF.open;
+  const srt = ui.pfSort || "valeur";
+  const openSorted = openShown.slice().sort((a, b) => (srt === "nom" ? a.name.localeCompare(b.name, "fr") : srt === "perf" ? (b.cost ? b.latent / b.cost : -1e9) - (a.cost ? a.latent / a.cost : -1e9) : (b.value || 0) - (a.value || 0)));
   const asOf = T.cashDate || PF.list.map((p) => p.priceDate).filter(Boolean).sort().pop();
   const years = PF.byYear;
   main.innerHTML = `
@@ -93,13 +94,14 @@ function renderBourse(main) {
       <div class="legend"><span><i style="background:var(--c1)"></i>Valeur du PEA</span><span><i class="dash"></i>Investi</span></div></div>
       <div class="chart" id="pfChart" style="height:240px"></div></section>` : ""}
     <section class="panel pad" style="margin-top:14px">
-      <div class="chart-head"><div><div class="ttl"><h2>Lignes en portefeuille</h2>${IBTN}</div><div class="sub">${ui.pfSector ? `<button class="chip on" id="clrSect" type="button">${esc(ui.pfSector)} ✕</button> ` : ""}Touche une ligne pour son détail, son icône pour son secteur</div><div class="sub infotxt" hidden>Le prix de revient inclut les frais d'achat. Le rendement total additionne plus-value latente, plus-values réalisées et dividendes, rapportés à tout ce que tu as investi dans la ligne. Le multiple compare ce que la ligne t'a rendu ou vaut à ce que tu y as mis. Cours : modifiable à la main, ou automatique avec une clé EODHD.</div></div>
-        <div class="row"><button class="btn small" id="mkSet" type="button">${key ? "Cours automatiques : activés" : "Cours automatiques"}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button">Actualiser les cours</button>` : ""}</div></div>
-      <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- latente</th><th>Dividendes</th><th>Rendement total</th><th>TRI</th></tr></thead><tbody>
-      ${openShown.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}">
-        <td><div class="opcell">${pfAvatar(p)}<div><span class="nm">${esc(p.name)}</span><div class="sub">${esc(p.line.kind || "")}${/^NOM:/.test(p.isin) ? " · ISIN inconnu" : " · " + esc(p.isin)}${lineLinks(p)}</div></div></div></td>
+      <div class="chart-head"><div><div class="ttl"><h2>Lignes en portefeuille</h2>${IBTN}</div><div class="sub">${ui.pfSector ? `<button class="chip on" id="clrSect" type="button">${esc(ui.pfSector)} ✕</button> ` : ""}${openShown.length} ligne${openShown.length > 1 ? "s" : ""} · touche une ligne pour son détail</div><div class="sub infotxt" hidden>Le prix de revient inclut les frais d'achat. Le rendement total additionne plus-value latente, plus-values réalisées et dividendes, rapportés à tout ce que tu as investi dans la ligne. Le multiple compare ce que la ligne t'a rendu ou vaut à ce que tu y as mis. Les cours se mettent à jour seuls chaque jour à l'ouverture avec une clé EODHD, ou se saisissent à la main, à n'importe quelle date.</div></div>
+        <div class="row"><label class="sortsel">Trier <select id="pfSort">${[["valeur", "par valeur"], ["perf", "par variation"], ["nom", "par nom"]].map(([k, l]) => `<option value="${k}"${(ui.pfSort || "valeur") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label><button class="btn small" id="mkSet" type="button">${key ? "Cours automatiques ✓" : "Cours automatiques"}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button">Actualiser</button>` : ""}</div></div>
+      ${key && (data.settings.market || {}).last ? `<p class="sub" style="margin:-4px 0 8px">Cours mis à jour le ${esc(dFR((data.settings.market || {}).last.slice(0, 10)))}${(data.settings.market || {}).lastMsg ? " · " + esc(data.settings.market.lastMsg) : ""}</p>` : ""}
+      <div class="tablewrap pf-desk"><table class="pf"><thead><tr><th>Valeur</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- latente</th><th>Dividendes</th><th>Rendement total</th><th>TRI</th></tr></thead><tbody>
+      ${openSorted.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}">
+        <td><div class="opcell">${pfAvatar(p)}<div><span class="nm">${esc(p.name)}</span><div class="sub">${esc(sectOf(p).label)}${/^NOM:/.test(p.isin) ? " · ISIN inconnu" : " · " + esc(p.isin)}</div></div></div></td>
         <td>${esc(qtyFR(p.qty))}</td><td>${p.pru != null ? esc(eur(p.pru)) : "–"}</td>
-        <td><input type="number" step="0.001" inputmode="decimal" data-price="${esc(p.isin)}" value="${p.price != null ? p.price : ""}" placeholder="cours" aria-label="Cours de ${esc(p.name)}"><div class="sub">${p.priceDate ? esc(dFR(p.priceDate.slice(0, 10))) + " · " + esc(p.priceSrc || "") : "aucun cours"}</div></td>
+        <td>${p.price != null ? esc(eur(p.price)) : "–"}<div class="sub">${p.priceDate ? esc(dFR(p.priceDate.slice(0, 10))) + " · " + esc(p.priceSrc || "") : "aucun cours"}</div></td>
         <td><b>${p.value != null ? esc(eur(p.value)) : "–"}</b></td>
         <td class="${tone(p.latent)}">${p.latent != null ? esc(signed(p.latent)) + `<div class="sub">${pct(p.cost ? p.latent / p.cost : null)}</div>` : "–"}</td>
         <td>${p.dividends ? esc(eur(p.dividends)) : "–"}</td>
@@ -107,14 +109,16 @@ function renderBourse(main) {
         <td class="${triTone(p)}">${triTxt(p)}</td></tr>
         ${ui.pfOpen === p.isin ? `<tr class="pfdet"><td colspan="9">${lineDetail(p)}</td></tr>` : ""}`).join("") || `<tr><td colspan="9" class="muted">Aucune position ouverte.</td></tr>`}
       </tbody></table></div>
+      <div class="pfcards">${openSorted.map((p) => pfCard(p, T.value)).join("") || `<p class="muted">Aucune position ouverte.</p>`}</div>
     </section>
-    ${PF.closed.length ? `<section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Lignes soldées</h2></div>
-      <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Détention</th><th>Investi</th><th>Récupéré</th><th>Dividendes</th><th>Frais</th><th>Plus-value</th><th>Multiple</th><th>TRI</th></tr></thead><tbody>
+    ${PF.closed.length ? `<section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Lignes soldées</h2></div><div class="sub">${PF.closed.length} ligne${PF.closed.length > 1 ? "s" : ""} vendue${PF.closed.length > 1 ? "s" : ""}</div>
+      <div class="tablewrap pf-desk"><table class="pf"><thead><tr><th>Valeur</th><th>Détention</th><th>Investi</th><th>Récupéré</th><th>Dividendes</th><th>Frais</th><th>Plus-value</th><th>Multiple</th><th>TRI</th></tr></thead><tbody>
       ${PF.closed.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}"><td><div class="opcell">${pfAvatar(p)}<div><span class="nm">${esc(p.name)}</span><div class="sub">${p.buys} achat${p.buys > 1 ? "s" : ""} · ${p.sells} vente${p.sells > 1 ? "s" : ""}</div></div></div></td>
         <td>${esc(dFR(p.first))}<div class="sub">→ ${esc(dFR(p.last))}</div></td><td>${esc(eur(p.invested))}</td><td>${esc(eur(p.proceeds))}</td><td>${p.dividends ? esc(eur(p.dividends)) : "–"}</td><td>${esc(eur(p.fees))}${p.feesUnknown ? `<div class="sub">${p.feesUnknown} sans avis</div>` : ""}</td>
         <td class="${tone(p.realized)}">${esc(signed(p.realized))}</td><td>${mult(p.multiple)}</td><td class="${triTone(p)}">${triTxt(p)}</td></tr>
         ${ui.pfOpen === p.isin ? `<tr class="pfdet"><td colspan="9">${lineDetail(p)}</td></tr>` : ""}`).join("")}
-      </tbody></table></div></section>` : ""}
+      </tbody></table></div>
+      <div class="pfcards">${PF.closed.map((p) => pfCard(p, T.value)).join("")}</div></section>` : ""}
     <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Par année</h2>${IBTN}</div><div class="sub infotxt" hidden>Courtage et taxe sur les transactions (TTF) viennent de tes avis d'opéré ; les frais du compte de tes relevés espèces. Les frais d'ETF ne sont pas prélevés : ils sont déjà dans le cours de l'ETF, BoursoBank les indique dans le relevé annuel de frais.</div>
       <div class="tablewrap"><table class="ftab stack"><thead><tr><th>Année</th><th>Versé</th><th>Dividendes</th><th>Courtage</th><th>TTF</th><th>Frais du compte</th><th>Frais d'ETF</th><th>Total frais</th></tr></thead><tbody>
       ${years.map((y) => { const tot = y.courtage + y.ttf + y.compte + y.produits; return `<tr><td><b>${esc(y.year)}</b>${y.stmt ? `<div class="sub">relevé BoursoBank : ${esc(eur(y.stmt.total))}</div>` : ""}</td><td>${y.invested ? esc(eur(y.invested)) : "–"}</td><td>${y.dividends ? esc(eur(y.dividends)) : "–"}</td><td>${esc(eur(y.courtage))}</td><td>${esc(eur(y.ttf))}</td><td>${y.compte ? esc(eur(y.compte)) : "–"}</td><td>${y.produits ? esc(eur(y.produits)) : "–"}</td><td><b>${esc(eur(tot))}</b></td></tr>`; }).join("")}
@@ -130,8 +134,17 @@ function renderBourse(main) {
       ${PF.ost.filter((o) => !o.handled).map((o) => `<div class="pfchk ko"><div class="h"><b>Opération sur titres du ${esc(dFR(o.date))}</b> <span class="st ko">non prise en compte</span></div><div class="r"><span>${esc(o.name || o.isin)}</span><span class="muted">${esc(o.type)} : envoie-moi ce document pour qu'Ardoise apprenne à le lire</span></div></div>`).join("")}
       ${(P.adjust || []).length ? `<h3 style="margin:14px 0 6px;font-size:13px">Corrections ajoutées</h3>${P.adjust.map((a) => `<div class="pfchk"><div class="r"><span>${esc(a.name)}</span><span class="muted">${a.kind === "gratuite" ? "actions gratuites" : "position d'avant tes documents"} · ${esc(qtyFR(a.qty))} au ${esc(dFR(a.date))}${a.cost ? " · " + esc(eur(a.cost)) : ""}</span><button class="btn ghost small" data-unadj="${esc(a.id)}" type="button">Retirer</button></div></div>`).join("")}` : ""}
     </section>`;
-  $$("[data-price]").forEach((i) => { i.onclick = (e) => e.stopPropagation(); i.onchange = () => { const v = parseFloat(String(i.value).replace(",", ".")), k = i.dataset.price; P.lines[k] = P.lines[k] || { name: k.replace(/^NOM:/, ""), ticker: "", kind: "Action" }; P.lines[k].price = Number.isFinite(v) && v > 0 ? { value: v, date: todayISO(), source: "saisi" } : null; after("Cours enregistré."); }; });
-  $$("[data-pf]").forEach((r) => (r.onclick = (e) => { if (e.target.closest("a,input,button")) return; ui.pfOpen = ui.pfOpen === r.dataset.pf ? null : r.dataset.pf; render(); }));
+  const nameOf = (k) => (PF.list.find((x) => x.isin === k) || {}).name || k;
+  $$("[data-price]").forEach((i) => { i.onclick = (e) => e.stopPropagation(); i.onchange = () => { const v = parseFloat(String(i.value).replace(",", ".")); if (!(v > 0)) return; const r = E.addLinePrice(data, i.dataset.price, todayISO(), v, "saisi"); if (r.error) return toast(r.error); after("Cours du jour enregistré."); }; });
+  $$("[data-pf]").forEach((r) => {
+    const open = (e) => { if (e.target.closest("a,input,button,details,.pfd")) return; ui.pfOpen = ui.pfOpen === r.dataset.pf ? null : r.dataset.pf; ui.pfAllOps = null; render(); };
+    r.onclick = open; r.onkeydown = (e) => { if (e.key === "Enter" && e.target === r) open(e); };
+  });
+  $$("[data-addprice]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); priceDialog(b.dataset.addprice, nameOf(b.dataset.addprice)); }));
+  $$("[data-delprice]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const [k, d, src] = b.dataset.delprice.split("|"); E.delLinePrice(data, k, d, src); after("Cours retiré."); }));
+  $$("[data-tick]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); tickerDialog(b.dataset.tick, nameOf(b.dataset.tick)); }));
+  $$("[data-allops]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); ui.pfAllOps = ui.pfAllOps === b.dataset.allops ? null : b.dataset.allops; render(); }));
+  const so = $("#pfSort"); if (so) so.onchange = () => { ui.pfSort = so.value; render(); };
   $$("[data-fix]").forEach((b) => (b.onclick = () => fixDialog(JSON.parse(b.dataset.fix))));
   $$("[data-unadj]").forEach((b) => (b.onclick = () => { E.delAdjust(data, b.dataset.unadj); after("Correction retirée."); }));
   const tc = $("#toChecks"); if (tc) tc.onclick = () => $("#pfChecks").scrollIntoView({ behavior: "smooth" });
@@ -144,19 +157,60 @@ function renderBourse(main) {
   const mr = $("#mkRefresh"); if (mr) mr.onclick = () => refreshMarket(false);
   if (PF.series.length > 1) drawPfChart(PF.series);
 }
+/* carte d'une ligne sur téléphone (maquette validée) */
+function pfCard(p, total) {
+  const on = ui.pfOpen === p.isin, S = sectOf(p);
+  const sub = p.open ? `${esc(qtyFR(p.qty))} × ${p.price != null ? esc(eur(p.price)) : "?"}${p.priceDate ? " · " + esc(dFR(p.priceDate.slice(0, 10)).slice(0, 5)) : ""}` : `${esc(dFR(p.first))} → ${esc(dFR(p.last))}`;
+  const big = p.open ? (p.value != null ? esc(eur0(p.value)) : "–") : esc(signed(p.realized).replace(/,\d\d/, ""));
+  const chipV = p.open ? (p.cost ? p.latent / p.cost : null) : p.ret;
+  const w = p.open && total > 0 && p.value ? Math.max(1, Math.round((p.value / total) * 100)) : 0;
+  return `<div class="pfcard${on ? " on" : ""}${p.open ? "" : " shut"}" data-pf="${esc(p.isin)}" role="button" tabindex="0" aria-expanded="${on}">
+    <div class="pfc-row">${pfAvatar(p, true)}<div class="pfc-mid"><div class="nm">${esc(p.name)}</div><div class="sub">${sub}</div></div>
+      <div class="pfc-r"><b class="${p.open ? "" : tone(p.realized)}">${big}</b>${chipV != null && isFinite(chipV) ? `<span class="pchip ${tone(chipV)}">${pct(chipV)}</span>` : ""}</div></div>
+    ${w ? `<div class="pfc-w" style="--fc:var(${S.color})"><i style="width:${w}%"></i></div>` : ""}
+    ${on ? `<div class="pfc-det">${lineDetail(p)}</div>` : ""}</div>`;
+}
+/* détail d'une ligne : chiffres clés, cours, secteur, liens, opérations (PC et téléphone) */
 function lineDetail(p) {
   const evs = p.events.slice().reverse();
   const lab = { achat: "Achat", vente: "Vente", div: "Dividende", depart: "Position de départ", gratuite: "Actions gratuites", droits: "Droits de souscription" };
   const labOf = (e) => (e.implied && e.late ? (e.type === "gratuite" ? "Titre apparu sans document (action gratuite ?)" : "Titres apparus sans document") : e.type === "droits" ? (e.side === "vente" ? "Vente de droits de souscription" : "Achat de droits de souscription") : e.implied ? "Détenus avant tes documents" : e.type === "ratio" ? `${e.num < e.den ? "Regroupement" : "Division"} : ${e.num} pour ${e.den}` : e.ost ? "Actions gratuites (opération sur titres)" : lab[e.type] || e.type);
+  const S = sectOf(p), all = ui.pfAllOps === p.isin, shown = all ? evs : evs.slice(0, 3);
+  const k = p.open
+    ? [["Prix de revient", p.pru != null ? eur(p.pru) : "–"], ["Plus-value", p.latent != null ? signed(p.latent) : "–", tone(p.latent)], ["TRI", triTxt(p), triTone(p), true], ["Investi", eur(p.invested)], ["Dividendes", p.dividends ? eur(p.dividends) : "–"], ["Frais", eur(p.fees)]]
+    : [["Investi", eur(p.invested)], ["Récupéré", eur(p.proceeds)], ["Plus-value", signed(p.realized), tone(p.realized)], ["Multiple", mult(p.multiple)], ["TRI", triTxt(p), triTone(p), true], ["Dividendes", p.dividends ? eur(p.dividends) : "–"]];
+  if (p.open && (p.sells || p.realized)) k.push(["Plus-values réalisées", signed(p.realized), tone(p.realized)], ["Multiple", mult(p.multiple)]);
+  const known = p.prices || [];
+  const fiche = p.line.kind === "ETF" || p.sector === "etf" ? `https://www.justetf.com/fr/etf-profile.html?isin=${p.isin}` : `https://www.boursorama.com/recherche/?query=${p.isin}`;
+  const tick = (E.portfolio(data).lines[p.isin] || {}).ticker || "";
   return `<div class="pfd">
-    <div class="pfd-k">
-      <div><span>Achats</span><b>${p.buys}</b></div><div><span>Investi</span><b>${esc(eur(p.invested))}</b></div><div><span>Récupéré</span><b>${esc(eur(p.proceeds))}</b></div>
-      <div><span>Dividendes</span><b>${esc(eur(p.dividends))}</b></div><div><span>Frais</span><b>${esc(eur(p.fees))}</b></div><div><span>Plus-values réalisées</span><b class="${tone(p.realized)}">${esc(signed(p.realized))}</b></div>
-      <div><span>Multiple</span><b>${mult(p.multiple)}</b></div><div><span>TRI</span><b class="${triTone(p)}">${triTxt(p)}</b></div><div><span>Première opération</span><b>${p.first ? esc(dFR(p.first)) : "–"}</b></div>
-    </div>
-    <table class="ftab pfev"><thead><tr><th>Date</th><th>Opération</th><th>Quantité</th><th>Cours</th><th>Frais</th><th>Montant</th><th>Plus-value</th></tr></thead><tbody>
-    ${evs.map((e) => `<tr><td>${esc(dFR(e.date))}</td><td>${labOf(e)}${e.t && e.t.src === "espèces" ? ` <span class="muted">(relevé espèces)</span>` : ""}</td><td>${e.qty != null ? esc(qtyFR(e.qty)) : "–"}</td><td>${e.t && e.t.price ? esc(eur(e.t.price)) : "–"}</td><td>${e.fees != null ? esc(eur(e.fees)) : "–"}</td><td>${e.type === "ratio" ? "–" : esc(eur(e.net != null ? e.net : e.cost || 0))}</td><td class="${tone(e.realized)}">${e.realized != null ? esc(signed(e.realized)) : ""}</td></tr>`).join("")}
-    </tbody></table></div>`;
+    <div class="pfd-k">${k.map(([l, v, t, raw]) => `<div><span>${l}</span><b class="${t || ""}">${raw ? v : esc(v)}</b></div>`).join("")}</div>
+    ${p.open ? `<div class="pfd-price"><input type="number" step="0.001" inputmode="decimal" data-price="${esc(p.isin)}" value="${p.price != null ? p.price : ""}" placeholder="cours" aria-label="Cours du jour de ${esc(p.name)}"><span class="s">${p.priceDate ? "Cours du " + esc(dFR(p.priceDate.slice(0, 10))) + "<br>" + esc(p.priceSrc || "") : "Aucun cours connu"}</span><button class="linkbtn" type="button" data-addprice="${esc(p.isin)}">+ Cours à une date</button></div>` : ""}
+    <div class="pfd-acts"><button class="sectchip" type="button" data-sect="${esc(p.isin)}" style="--fc:var(${S.color})">${ic(S.icon)} ${esc(S.label)} ›</button>${/^NOM:/.test(p.isin) ? "" : `<a class="pill" href="${fiche}" target="_blank" rel="noopener">Fiche</a><a class="pill" href="https://news.google.com/search?q=${encodeURIComponent(p.line.name || p.name)}&hl=fr&gl=FR&ceid=FR:fr" target="_blank" rel="noopener">Actualités</a>`}${p.open ? `<button class="pill" type="button" data-tick="${esc(p.isin)}">${tick ? "Cotation " + esc(tick) : "Code de cotation ?"}</button>` : ""}</div>
+    ${known.length ? `<details class="pfd-known"><summary>Cours connus <span class="muted">${known.length}</span></summary>${known.slice(0, 40).map((x) => `<div class="r"><span>${esc(dFR(x.date))}</span><b>${esc(eur(x.value))}</b><span class="muted">${esc(x.src)}</span>${x.src === "saisi" ? `<button class="linkbtn" type="button" data-delprice="${esc(p.isin)}|${esc(x.date)}|${esc(x.src)}">Retirer</button>` : "<span></span>"}</div>`).join("")}${known.length > 40 ? `<p class="sub">… et ${known.length - 40} plus anciens</p>` : ""}</details>` : ""}
+    <div class="pfd-ops">${shown.map((e) => `<div><span class="d">${esc(dFR(e.date))}</span><span>${labOf(e)}${e.qty != null && e.type !== "div" ? " · " + esc(qtyFR(e.qty)) : ""}${e.t && e.t.price ? `<span class="muted"> à ${esc(eur(e.t.price))}</span>` : ""}${e.t && e.t.src === "espèces" ? ` <span class="muted">(relevé espèces)</span>` : ""}</span><span class="a">${e.type === "ratio" ? "–" : esc(eur(e.net != null ? e.net : e.cost || 0))}${e.realized != null ? `<span class="${tone(e.realized)}"> ${esc(signed(e.realized))}</span>` : ""}</span></div>`).join("")}</div>
+    ${evs.length > 3 ? `<button class="linkbtn more" type="button" data-allops="${esc(p.isin)}">${all ? "Réduire" : `Voir les ${evs.length} opérations ›`}</button>` : ""}
+  </div>`;
+}
+function priceDialog(isin, name) {
+  dialog("Cours à une date · " + name, `<div class="acc-2"><label class="field">Date<input id="pdD" type="date" max="${todayISO()}" value="${todayISO()}"></label><label class="field">Cours (€)<input id="pdV" type="number" step="0.001" inputmode="decimal" placeholder="0,00"></label></div>
+    <p class="sub" style="margin:8px 0 0">Sert seulement à valoriser la ligne à cette date (courbe, TRI) : quantités, prix de revient et plus-values réalisées ne changent pas.</p>`,
+  [{ label: "Annuler" }, { label: "Ajouter", primary: true, fn: () => {
+    const r = E.addLinePrice(data, isin, $("#pdD").value, parseFloat(String($("#pdV").value).replace(",", ".")), "saisi");
+    if (r.error) { toast(r.error); return true; }
+    after("Cours ajouté.");
+  } }]);
+  setTimeout(() => $("#pdV").focus(), 30);
+}
+function tickerDialog(isin, name) {
+  const L = (E.portfolio(data).lines[isin] = E.portfolio(data).lines[isin] || { name, ticker: "", kind: "Action" });
+  dialog("Code de cotation · " + name, `<p class="soft" style="margin-top:0">Le code sous lequel EODHD connaît la ligne, suivi de la place de cotation : par exemple <b>AI.PA</b> pour Air Liquide à Paris. Il sert aux cours automatiques.</p>
+    <label class="field">Code<input id="tkV" value="${esc(L.ticker || "")}" placeholder="ex. AI.PA" autocomplete="off" autocapitalize="characters"></label>`,
+  [{ label: "Annuler" }, { label: "Enregistrer", primary: true, fn: () => {
+    const v = $("#tkV").value.trim().toUpperCase();
+    if (v && !/^[A-Z0-9][A-Z0-9.\-]{0,15}\.[A-Z]{1,5}$/.test(v)) { toast("Code incorrect (ex. AI.PA)."); return true; }
+    L.ticker = v; after(v ? "Code enregistré." : "Code retiré.");
+  } }]);
 }
 function fixDialog(f) {
   const pru = f.pru || 0;
@@ -207,30 +261,54 @@ function drawPfChart(S) {
 }
 function marketDialog() {
   const m = data.settings.market || {};
-  dialog("Cours automatiques", `<p>Ardoise peut récupérer les cours (différés de 15 minutes) chez <b>EODHD</b>, avec une clé gratuite : 20 requêtes par jour, une par ligne à chaque actualisation. Ardoise appelle EODHD directement depuis ton appareil, avec les seuls codes de cotation (jamais tes quantités ni tes montants).</p>
-    <ol class="soft" style="margin:0 0 6px;padding-left:18px"><li>Crée un compte gratuit sur eodhd.com.</li><li>Copie ta clé « API token » depuis ton tableau de bord.</li><li>Colle-la ici. Elle est enregistrée avec tes données et sert sur tous tes appareils.</li></ol>
-    <input class="inl" id="mkKey" value="${esc(m.key || "")}" placeholder="Clé API EODHD" style="width:100%">`, [
+  dialog("Cours automatiques", `<p style="margin-top:0">Avec une clé <b>EODHD</b> gratuite, Ardoise met à jour les cours de tes lignes <b>chaque jour, à la première ouverture de l'appli</b> : cours différé de 15 minutes, et tous les cours de clôture des jours où tu ne l'as pas ouverte (jusqu'à un an). L'offre gratuite permet 20 appels par jour, soit environ 10 lignes.</p>
+    <ol class="soft" style="margin:0 0 8px;padding-left:18px"><li>Crée un compte gratuit sur eodhd.com (sans carte bancaire).</li><li>Dans ton tableau de bord, copie ta clé « API token ».</li><li>Colle-la ici. Elle est enregistrée avec tes données et sert sur tous tes appareils.</li><li>Pour chaque ligne, vérifie son <b>code de cotation</b> (bouton dans le détail de la ligne) : Ardoise connaît ceux des grandes valeurs françaises.</li></ol>
+    <p class="sub">Ardoise n'envoie à EODHD que les codes de cotation, jamais tes quantités ni tes montants.</p>
+    <input class="inl" id="mkKey" value="${esc(m.key || "")}" placeholder="Clé API EODHD" style="width:100%" autocomplete="off">`, [
     { label: "Annuler" },
-    { label: "Enregistrer", primary: true, fn: () => { data.settings.market = { ...m, key: $("#mkKey").value.trim() }; after(data.settings.market.key ? "Clé enregistrée." : "Clé retirée."); } },
+    { label: "Enregistrer", primary: true, fn: () => { const k = $("#mkKey").value.trim(); data.settings.market = { ...m, key: k, last: k === m.key ? m.last : null }; after(k ? "Clé enregistrée : les cours vont se mettre à jour." : "Clé retirée."); if (k && k !== m.key) setTimeout(() => refreshMarket(false), 300); } },
   ]);
 }
+const tickerOf = (isin) => ((E.portfolio(data).lines[isin] || {}).ticker || E.KNOWN_TICKERS[isin] || "").trim();
+// une fois par jour, à la première ouverture : cours du jour et clôtures manquées
+function autoMarket() {
+  const m = data && data.settings.market;
+  if (!m || !m.key || ui.mkRunning) return;
+  if (m.last && m.last.slice(0, 10) >= todayISO()) return;
+  refreshMarket(true);
+}
 async function refreshMarket(silent) {
-  const P = E.portfolio(data), PF = E.computePortfolio(data), key = (data.settings.market || {}).key;
-  if (!key) return;
-  const todo = PF.open.filter((p) => p.line.ticker);
-  if (!todo.length) { if (!silent) toast("Aucune ligne n'a de code de cotation connu."); return; }
-  let ok = 0; const fail = [];
+  const m = data.settings.market || {}, key = m.key; if (!key || ui.mkRunning) return;
+  const P = E.portfolio(data), PF = E.computePortfolio(data);
+  const todo = PF.open.filter((p) => tickerOf(p.isin));
+  const missing = PF.open.filter((p) => !tickerOf(p.isin)).map((p) => p.name);
+  if (!todo.length) { if (!silent) toast("Aucune ligne n'a de code de cotation : ajoute-le dans le détail de la ligne."); return; }
+  ui.mkRunning = true;
+  const today = todayISO(), d0 = new Date(today + "T12:00:00Z");
+  const iso = (n) => new Date(d0.getTime() + n * 864e5).toISOString().slice(0, 10);
+  let calls = 0, ok = 0; const fail = [];
+  const get = async (url) => { calls++; const r = await fetch(url); if (!r.ok) throw new Error(r.status === 402 || r.status === 429 ? "quota du jour atteint" : r.status === 401 || r.status === 403 ? "clé refusée" : "erreur " + r.status); return r.json(); };
   for (const p of todo) {
+    if (calls >= 18) { fail.push(p.name + " (quota)"); continue; }
+    const tk = tickerOf(p.isin), L = (P.lines[p.isin] = P.lines[p.isin] || { name: p.name, ticker: tk, kind: "Action" });
+    const lastAuto = (L.prices || []).filter((x) => x.src === "EODHD").map((x) => x.date).sort().pop();
     try {
-      const r = await fetch(`https://eodhd.com/api/real-time/${encodeURIComponent(p.line.ticker)}?api_token=${encodeURIComponent(key)}&fmt=json`);
-      if (!r.ok) throw new Error(r.status === 402 || r.status === 429 ? "quota du jour atteint" : "erreur " + r.status);
-      const j = await r.json(); const v = parseFloat(j.close);
-      if (!Number.isFinite(v) || v <= 0) throw new Error("cours introuvable");
-      P.lines[p.isin].price = { value: v, date: j.timestamp ? new Date(j.timestamp * 1000).toISOString().slice(0, 10) : todayISO(), source: "EODHD" };
+      // clôtures des jours manqués (un an au plus, pas avant la première opération de la ligne)
+      if (!lastAuto || lastAuto < iso(-1)) {
+        let from = lastAuto ? iso(Math.round((Date.parse(lastAuto + "T12:00:00Z") - d0) / 864e5) + 1) : iso(-365);
+        if (p.first && from < p.first) from = p.first;
+        const rows = await get(`https://eodhd.com/api/eod/${encodeURIComponent(tk)}?api_token=${encodeURIComponent(key)}&fmt=json&from=${from}`);
+        if (Array.isArray(rows)) for (const x of rows) if (x && x.date && +x.close > 0) E.addLinePrice(data, p.isin, x.date, +x.close, "EODHD");
+      }
+      const j = await get(`https://eodhd.com/api/real-time/${encodeURIComponent(tk)}?api_token=${encodeURIComponent(key)}&fmt=json`);
+      const v = parseFloat(j && j.close);
+      if (!Number.isFinite(v) || v <= 0) throw new Error("cours introuvable, code à vérifier");
+      E.addLinePrice(data, p.isin, j.timestamp ? new Date(j.timestamp * 1000).toISOString().slice(0, 10) : today, v, "EODHD");
       ok++;
-    } catch (e) { fail.push(p.name + " (" + (e.message === "Failed to fetch" ? "service injoignable" : e.message) + ")"); }
+    } catch (e) { fail.push(p.name + " (" + (e.message === "Failed to fetch" ? "service injoignable" : e.message) + ")"); if (/clé refusée|quota/.test(e.message)) break; }
   }
-  recompute(); markDirty();
-  if (!silent || fail.length) toast(ok ? `${ok} cours mis à jour${fail.length ? " · échec : " + fail.join(", ") : "."}` : "Aucun cours récupéré : " + fail.join(", "));
-  render();
+  ui.mkRunning = false;
+  data.settings.market = { ...m, last: new Date().toISOString(), lastMsg: [ok ? `${ok} ligne${ok > 1 ? "s" : ""} à jour` : "", fail.length ? "échec : " + fail.join(", ") : "", missing.length ? `sans code : ${missing.join(", ")}` : ""].filter(Boolean).join(" · ") };
+  recompute(); markDirty(); render();
+  if (!silent || fail.length) toast(ok ? `Cours à jour pour ${ok} ligne${ok > 1 ? "s" : ""}${fail.length ? " · échec : " + fail.join(", ") : "."}` : "Aucun cours récupéré : " + fail.join(", "));
 }

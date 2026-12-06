@@ -106,6 +106,8 @@ function render() {
   const toCheck = data.tx.filter((t) => !t.ok).length;
   $("#bToClass").hidden = !toCheck; $("#bToClass").textContent = toCheck; $("#bToClass").title = toCheck + " opérations à vérifier";
   ({ dash: renderDash, syn: renderSyn, ops: renderOps, links: renderLinks, pat: renderPat, bourse: renderBourse, set: renderSet }[ui.view] || renderDash)(main);
+  // cours de bourse : mise à jour automatique une fois par jour, à la première ouverture
+  if (!ui.mkAuto) { ui.mkAuto = true; setTimeout(() => { try { autoMarket(); } catch (e) {} }, 1500); }
 }
 
 /* ---------------------------------------------------------------- vue d'ensemble */

@@ -554,12 +554,38 @@
     FR0004125920: ["finance", "amundi.com"], FR0000130650: ["industrie", "dassault-aviation.com"], FR0000121147: ["conso", "forvia.com"], NL0014559478: ["energie", "technipenergies.com"],
   };
   const ETF_ISSUERS = [[/AMUNDI|\bAM\.|LYXOR/i, "amundi.com"], [/ISHARES|\bISHS?\b/i, "ishares.com"], [/BNP ?PARIBAS EASY|BNPETF|BNPP/i, "bnpparibas-am.com"], [/XTRACKERS/i, "dws.com"], [/SPDR/i, "ssga.com"], [/VANGUARD/i, "vanguard.com"], [/HSBC/i, "hsbc.com"]];
+  function monoOf(nm, etf) {
+    const n = String(nm || "").toUpperCase();
+    if (etf) {
+      for (const [re, m] of [[/S\s?&\s?P|SP ?500|S\.P\.?500/, "S&P"], [/NASDAQ|NDX/, "NDQ"], [/600/, "600"], [/ST(OXX)?\.?\s?50\b|EURO ?STOXX/, "SX5"], [/CAC/, "CAC"], [/EMERG|\bEM\b/, "EM"], [/WORLD|MONDE|MSCI ?W|ACWI|ISMW/, "MONDE"], [/JAPAN|JAPON|TOPIX/, "JPN"], [/EUROPE|EUR\b/, "EU"]]) if (re.test(n)) return m;
+      return "ETF";
+    }
+    const w = n.replace(/[^A-Z0-9 ]/g, " ").split(/\s+/).filter((x) => x && !/^(SA|SE|THE|DE|LA|LE|LES|GROUP|GROUPE|PROM|PF\d+)$/.test(x));
+    return w.length > 1 ? w[0][0] + w[1][0] : (w[0] || "?").slice(0, 2);
+  }
+  // cours datés saisis ou récupérés automatiquement : { date, value, src }
+  function addLinePrice(data, isin, date, value, src) {
+    const P = portfolio(data), L = (P.lines[isin] = P.lines[isin] || { name: isin, ticker: "", kind: "Action" });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || !(value > 0)) return { error: "Date ou cours incorrect." };
+    L.prices = (L.prices || []).filter((x) => !(x.date === date && (x.src === src || src === "saisi")));
+    L.prices.push({ date, value: Math.round(value * 10000) / 10000, src: src || "saisi" });
+    L.prices.sort((a, b) => (a.date < b.date ? -1 : 1));
+    if (L.prices.length > 800) L.prices = L.prices.slice(-800);
+    touch(data); return {};
+  }
+  function delLinePrice(data, isin, date, src) {
+    const L = portfolio(data).lines[isin]; if (!L) return;
+    L.prices = (L.prices || []).filter((x) => !(x.date === date && x.src === src));
+    if (L.price && L.price.date === date && (L.price.source || "saisi") === src) L.price = null;
+    touch(data);
+  }
   function lineLook(isin, line, name) {
     const k = KNOWN_COMPANIES[isin] || [], nm = (line && line.name) || name || "";
     const etf = (line && line.kind === "ETF") || /ETF|UCITS|TRACKER/i.test(nm);
     const sector = (line && line.sector) || k[0] || (etf ? "etf" : null);
-    const issuer = etf ? (ETF_ISSUERS.find(([re]) => re.test(nm)) || [])[1] : null;
-    return { sector, domain: (line && line.domain) || k[1] || issuer || null };
+    // pas de logo d'émetteur pour un ETF (on ne détient pas la banque) : un monogramme de l'indice suivi
+    const domain = line && line.noLogo ? null : (line && line.domain) || k[1] || null;
+    return { sector, domain, mono: monoOf(nm, etf) };
   }
   function portfolio(data) {
     if (!data.portfolio) data.portfolio = { orders: [], start: [], lines: {} };
@@ -731,7 +757,10 @@
     const addPrice = (isin, date, value, src) => { if (!(value > 0) || !date) return; (prices[isin] = prices[isin] || []).push({ date: String(date).slice(0, 10), value, src }); };
     for (const t of trades) if (t.price) addPrice(t.isin, t.date, t.price, "ordre");
     for (const s of snaps) for (const l of s.lines) addPrice(canon(l.isin), s.date, l.price, "relevé titres");
-    for (const [isin, L] of Object.entries(P.lines)) if (L.price && L.price.value) addPrice(canon(isin), L.price.date, L.price.value, L.price.source || "manuel");
+    for (const [isin, L] of Object.entries(P.lines)) {
+      if (L.price && L.price.value) addPrice(canon(isin), L.price.date, L.price.value, L.price.source || "saisi");
+      for (const x of L.prices || []) addPrice(canon(isin), x.date, x.value, x.src || "saisi");
+    }
     for (const k in prices) prices[k].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.src === "ordre") - (b.src === "ordre")));
     const priceAt = (isin, date) => { const p = prices[isin]; if (!p) return null; let v = null; for (const x of p) { if (x.date <= date) v = x; else break; } return v; };
     // 5. événements par ligne, dans l'ordre chronologique
@@ -853,7 +882,7 @@
       const gain = latent == null ? null : r2(l.realized + latent + l.dividends);
       const flows = l.flows.slice(); if (open && value != null) flows.push({ date: px.date > today ? px.date : today, amount: value });
       return {
-        ...l, line, account: "PEA", qty, open, ...lineLook(l.isin, P.lines[l.isin] || line, l.name), cost: r2(open ? l.cost : 0), pru: open ? l.cost / qty : null, realized: r2(l.realized), dividends: r2(l.dividends), fees: r2(l.fees), invested: r2(l.invested), proceeds: r2(l.proceeds),
+        ...l, line, account: "PEA", qty, open, ...lineLook(l.isin, P.lines[l.isin] || line, l.name), prices: (prices[l.isin] || []).slice().reverse(), cost: r2(open ? l.cost : 0), pru: open ? l.cost / qty : null, realized: r2(l.realized), dividends: r2(l.dividends), fees: r2(l.fees), invested: r2(l.invested), proceeds: r2(l.proceeds),
         price: px ? px.value : null, priceDate: px ? px.date : null, priceSrc: px ? px.src : null, value, latent, gain,
         ret: gain != null && l.invested > 0 ? gain / l.invested : null, multiple: l.invested > 0 && value != null ? (l.proceeds + l.dividends + (value || 0)) / l.invested : null,
         tri: value == null ? null : xirr(flows),
@@ -2032,7 +2061,7 @@
 
   const api = {
     changeStart, assetUsed, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, ASSET_KINDS_USER,
-    SECTORS, lineLook, portfolio, importOrder, importPea, addAdjust, delAdjust, xirr, computePortfolio, setStartPosition, KNOWN_TICKERS,
+    SECTORS, lineLook, addLinePrice, delLinePrice, portfolio, importOrder, importPea, addAdjust, delAdjust, xirr, computePortfolio, setStartPosition, KNOWN_TICKERS,
     TYPES, TYPE_LABEL, BANKS, BANK_SHORT, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,
     DEFAULT_FAMILIES, DEFAULT_CATEGORIES, cats, fams, famOf, famInfo, catInfo, knownCat,
     addCategory, renameCategory, mergeCategory, moveCategory, addFamily, renameFamily, deleteFamily, migrate,
