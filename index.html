@@ -1332,7 +1332,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (const L of Object.keys(namesOf).filter(isLoy)) {
       const keys = new Set([...namesOf[L]].map(nameKey2));
       // la ligne de base est celle qui a le plus d'ordres (même si un de ses relevés porte aussi un nom « fidélité »)
-      const nT = (i) => trades.filter((t) => t.isin === i).length;
+      const nT = (i) => trades.filter((t) => t.isin === i && t.side === "achat").length; // la base est la ligne qui porte les achats
       const base = Object.keys(namesOf).filter((i) => i !== L && nT(i) >= nT(L) && [...namesOf[i]].some((n) => keys.has(nameKey2(n)))).sort((a, b) => nT(b) - nT(a) || isLoy(a) - isLoy(b))[0];
       if (base && nT(base) > 0) link(L, base);
     }
