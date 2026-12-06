@@ -1442,6 +1442,18 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const side = r.kind, isin = isinOf(r.name) || "NOM:" + nameKey(r.name);
       trades.push({ id: "c_" + r.date + "_" + trades.length, src: "espèces", date: r.date, side, isin, name: r.name, qty: r.qty, price: r2(amt / r.qty), net: amt, brut: null, commission: null, frais: null, fees: null });
     }
+    // régularisation de courtage (« REGUL COURTAGES ») : la banque annule le débit d'un ordre et le refait au bon montant
+    // quelques jours plus tard ; le prix de revient suit le montant corrigé, comme chez la banque
+    const reguls = cashRows.filter((r) => /REGUL/i.test(r.label || "") && r.name && r.amount), doneR = new Set();
+    for (const a of reguls) for (const b of reguls) {
+      if (a === b || doneR.has(a) || doneR.has(b) || a.date !== b.date || nameKey(a.name) !== nameKey(b.name) || !(a.amount * b.amount < 0)) continue;
+      const deb = a.amount < 0 ? a : b, cre = a.amount < 0 ? b : a, q = Math.abs(deb.qty || cre.qty || 0), isin = isinOf(a.name);
+      const m = trades.find((t) => t.reguled == null && (!q || Math.abs(t.qty - q) < 1e-6) && daysBetween(t.date, a.date) >= 0 && daysBetween(t.date, a.date) <= 45 && (isin ? t.isin === isin : nameKey(t.name) === nameKey(a.name)) && Math.abs(t.net - (t.side === "achat" ? cre.amount : -deb.amount)) < 0.05);
+      if (!m) continue;
+      const nw = m.side === "achat" ? -deb.amount : cre.amount, dFees = m.side === "achat" ? r2(nw - m.net) : r2(m.net - nw);
+      m.net = r2(nw); m.fees = r2((m.fees || 0) + dFees); m.commission = r2((m.commission || 0) + dFees); m.reguled = dFees;
+      doneR.add(a); doneR.add(b);
+    }
     // regroupe les ISIN d'une même valeur (ex. passage au nominatif avec prime de fidélité)
     const alias = { ...(P.alias || {}) };
     for (const o of ost) if (o.newIsin && o.isin && o.newIsin !== o.isin) alias[o.newIsin] = o.isin; // le nouvel ISIN d'un regroupement reste la même ligne
