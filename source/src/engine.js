@@ -523,35 +523,45 @@
     FR0011871128: "PSP5.PA", FR0011550193: "ETZ.PA", FR0011869353: "PE500.PA", LU1681043599: "CW8.PA", IE00B4L5Y983: "IWDA.AS", FR0013412020: "PAEEM.PA",
   };
   // secteurs (couleur, icône) et site des principales sociétés cotées à Paris, pour la couleur et le logo d'une ligne
+  // secteurs regroupés en familles : les secteurs d'une même famille partagent une couleur, en nuances
+  const shade = (c, k) => (k === 0 ? `var(${c})` : k === 1 ? `color-mix(in oklab, var(${c}) 72%, #000)` : k === 2 ? `color-mix(in oklab, var(${c}) 62%, #fff)` : `color-mix(in oklab, var(${c}) 52%, #000)`);
   const SECTORS = {
-    energie: { label: "Énergie", color: "--c2", icon: "fuel" },
-    industrie: { label: "Industrie & transport", color: "--c0", icon: "tool" },
-    conso: { label: "Luxe & consommation", color: "--c5", icon: "shirt" },
-    sante: { label: "Santé", color: "--c3", icon: "heart" },
-    finance: { label: "Finance & assurance", color: "--c1", icon: "bank" },
-    tech: { label: "Technologie & médias", color: "--c7", icon: "phone" },
-    materiaux: { label: "Matériaux & chimie", color: "--c8", icon: "leaf" },
-    utilities: { label: "Services aux collectivités", color: "--c6", icon: "bolt" },
-    immo: { label: "Immobilier & construction", color: "--c4", icon: "home" },
-    etf: { label: "ETF / diversifié", color: "--c9", icon: "piggy" },
+    industrie: { label: "Industrie & équipements", fam: "Industrie", color: shade("--c0", 0), icon: "tool" },
+    aero: { label: "Aéronautique & défense", fam: "Industrie", color: shade("--c0", 1), icon: "plane" },
+    transport: { label: "Transport & logistique", fam: "Industrie", color: shade("--c0", 2), icon: "train" },
+    luxe: { label: "Luxe & mode", fam: "Consommation", color: shade("--c5", 0), icon: "shirt" },
+    conso: { label: "Consommation courante", fam: "Consommation", color: shade("--c5", 1), icon: "basket" },
+    auto: { label: "Automobile", fam: "Consommation", color: shade("--c5", 2), icon: "car" },
+    loisirs: { label: "Loisirs & jeux", fam: "Consommation", color: shade("--c5", 3), icon: "game" },
+    energie: { label: "Énergie", fam: "Énergie", color: shade("--c2", 0), icon: "fuel" },
+    materiaux: { label: "Matériaux & chimie", fam: "Matériaux", color: shade("--c8", 0), icon: "leaf" },
+    sante: { label: "Santé", fam: "Santé", color: shade("--c3", 0), icon: "heart" },
+    finance: { label: "Banques & assurances", fam: "Finance", color: shade("--c1", 0), icon: "bank" },
+    tech: { label: "Technologie", fam: "Technologie", color: shade("--c7", 0), icon: "phone" },
+    telecom: { label: "Télécoms & médias", fam: "Technologie", color: shade("--c7", 1), icon: "play" },
+    immo: { label: "Construction & immobilier", fam: "Immobilier", color: shade("--c4", 0), icon: "home" },
+    utilities: { label: "Services aux collectivités", fam: "Services", color: shade("--c6", 0), icon: "bolt" },
+    etf: { label: "ETF / diversifié", fam: "ETF", color: shade("--c9", 0), icon: "piggy" },
   };
+  // secteurs scindés : un secteur enregistré avec l'ancien découpage suit le nouveau pour les valeurs connues
+  const SECTOR_OLD = { aero: ["industrie"], transport: ["industrie"], luxe: ["conso"], auto: ["conso", "industrie"], loisirs: ["conso", "tech"], telecom: ["tech"] };
   const KNOWN_COMPANIES = {
-    FR0000120073: ["materiaux", "airliquide.com"], NL0000235190: ["industrie", "airbus.com"], FR0010220475: ["industrie", "alstom.com"], LU1598757687: ["materiaux", "arcelormittal.com"],
+    FR0000120073: ["materiaux", "airliquide.com"], NL0000235190: ["aero", "airbus.com"], FR0010220475: ["industrie", "alstom.com"], LU1598757687: ["materiaux", "arcelormittal.com"],
     FR0000120628: ["finance", "axa.com"], FR0000131104: ["finance", "bnpparibas.com"], FR0000120503: ["immo", "bouygues.com"], FR0006174348: ["industrie", "bureauveritas.com"],
     FR0000125338: ["tech", "capgemini.com"], FR0000120172: ["conso", "carrefour.com"], FR0000045072: ["finance", "credit-agricole.com"], FR0000120644: ["conso", "danone.com"],
     FR0014003TT8: ["tech", "3ds.com"], FR0010908533: ["finance", "edenred.com"], FR0010208488: ["utilities", "engie.com"], FR0000121667: ["sante", "essilorluxottica.com"],
-    NL0006294274: ["finance", "euronext.com"], FR0000052292: ["conso", "hermes.com"], FR0000121485: ["conso", "kering.com"], FR0010307819: ["industrie", "legrand.com"],
-    FR0000120321: ["conso", "loreal.com"], FR0000121014: ["conso", "lvmh.com"], FR0000121261: ["industrie", "michelin.com"], FR0000133308: ["tech", "orange.com"],
-    FR0000120693: ["conso", "pernod-ricard.com"], FR0000130577: ["tech", "publicisgroupe.com"], FR0000131906: ["conso", "renaultgroup.com"], FR0000073272: ["industrie", "safran-group.com"],
+    NL0006294274: ["finance", "euronext.com"], FR0000052292: ["luxe", "hermes.com"], FR0000121485: ["luxe", "kering.com"], FR0010307819: ["industrie", "legrand.com"],
+    FR0000120321: ["conso", "loreal.com"], FR0000121014: ["luxe", "lvmh.com"], FR0000121261: ["auto", "michelin.com"], FR0000133308: ["telecom", "orange.com"],
+    FR0000120693: ["conso", "pernod-ricard.com"], FR0000130577: ["telecom", "publicisgroupe.com"], FR0000131906: ["auto", "renaultgroup.com"], FR0000073272: ["aero", "safran-group.com"],
     FR0000125007: ["immo", "saint-gobain.com"], FR0000120578: ["sante", "sanofi.com"], FR0000121972: ["industrie", "se.com"], FR0000130809: ["finance", "societegenerale.com"],
-    NL00150001Q9: ["conso", "stellantis.com"], NL0000226223: ["tech", "st.com"], FR0000051807: ["tech", "teleperformance.com"], FR0000121329: ["industrie", "thalesgroup.com"],
+    NL00150001Q9: ["auto", "stellantis.com"], NL0000226223: ["tech", "st.com"], FR0000051807: ["tech", "teleperformance.com"], FR0000121329: ["aero", "thalesgroup.com"],
     FR0000120271: ["energie", "totalenergies.com"], FR0013326246: ["immo", "urw.com"], FR0000124141: ["utilities", "veolia.com"], FR0000125486: ["immo", "vinci.com"],
-    FR0000031122: ["industrie", "airfranceklm.com"], FR001400J770: ["industrie", "airfranceklm.com"], FR0013269123: ["energie", "rubis.fr"], FR0000127771: ["tech", "vivendi.com"],
-    FR0013280286: ["sante", "biomerieux.com"], FR0000121220: ["conso", "sodexo.com"], FR0010040865: ["immo", "gecina.fr"], FR0000054470: ["tech", "ubisoft.com"],
-    FR0011981968: ["tech", "worldline.com"], FR0013451333: ["conso", "groupefdj.com"], FR0000130452: ["immo", "eiffage.com"], FR0000039299: ["industrie", "bollore.com"],
-    FR0000073298: ["tech", "ipsos.com"], FR0010411983: ["finance", "scor.com"], FR0000051732: ["tech", "atos.net"], FR0010451203: ["industrie", "rexel.com"],
-    FR0013154002: ["sante", "sartorius.com"], FR0000120404: ["conso", "group.accor.com"], FR0012435121: ["industrie", "elis.com"], FR0000064578: ["immo", "covivio.eu"],
-    FR0004125920: ["finance", "amundi.com"], FR0000130650: ["industrie", "dassault-aviation.com"], FR0000121147: ["conso", "forvia.com"], NL0014559478: ["energie", "technipenergies.com"],
+    FR0000031122: ["transport", "airfranceklm.com"], FR001400J770: ["transport", "airfranceklm.com"], FR0013269123: ["energie", "rubis.fr"], FR0000127771: ["telecom", "vivendi.com"],
+    FR0013280286: ["sante", "biomerieux.com"], FR0000121220: ["conso", "sodexo.com"], FR0010040865: ["immo", "gecina.fr"], FR0000054470: ["loisirs", "ubisoft.com"],
+    FR0011981968: ["tech", "worldline.com"], FR0013451333: ["loisirs", "groupefdj.com"], FR0000130452: ["immo", "eiffage.com"], FR0000039299: ["industrie", "bollore.com"],
+    FR0000073298: ["telecom", "ipsos.com"], FR0010411983: ["finance", "scor.com"], FR0000051732: ["tech", "atos.net"], FR0010451203: ["industrie", "rexel.com"],
+    FR0013154002: ["sante", "sartorius.com"], FR0000120404: ["loisirs", "group.accor.com"], FR0012435121: ["industrie", "elis.com"], FR0000064578: ["immo", "covivio.eu"],
+    FR0004125920: ["finance", "amundi.com"], FR0000130650: ["aero", "dassault-aviation.com"], FR0000121147: ["auto", "forvia.com"], NL0014559478: ["energie", "technipenergies.com"],
   };
   const ETF_ISSUERS = [[/AMUNDI|\bAM\.|LYXOR/i, "amundi.com"], [/ISHARES|\bISHS?\b/i, "ishares.com"], [/BNP ?PARIBAS EASY|BNPETF|BNPP/i, "bnpparibas-am.com"], [/XTRACKERS/i, "dws.com"], [/SPDR/i, "ssga.com"], [/VANGUARD/i, "vanguard.com"], [/HSBC/i, "hsbc.com"]];
   function monoOf(nm, etf) {
@@ -582,7 +592,9 @@
   function lineLook(isin, line, name) {
     const k = KNOWN_COMPANIES[isin] || [], nm = (line && line.name) || name || "";
     const etf = (line && line.kind === "ETF") || /ETF|UCITS|TRACKER/i.test(nm);
-    const sector = (line && line.sector) || k[0] || (etf ? "etf" : null);
+    let sector = (line && line.sector) || k[0] || (etf ? "etf" : null);
+    if (line && line.sector && k[0] && (SECTOR_OLD[k[0]] || []).includes(line.sector)) sector = k[0];
+    if (sector && !SECTORS[sector]) sector = k[0] || (etf ? "etf" : null);
     // pas de logo d'émetteur pour un ETF (on ne détient pas la banque) : un monogramme de l'indice suivi
     const domain = line && line.noLogo ? null : (line && line.domain) || k[1] || null;
     return { sector, domain, mono: monoOf(nm, etf) };

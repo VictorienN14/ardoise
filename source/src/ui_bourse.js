@@ -9,23 +9,26 @@ const triTxt = (p) => { const n = heldDays(p); if (n != null && n < 30 && p.ret 
 const triTone = (p) => { const n = heldDays(p); return tone(n != null && n < 30 ? p.ret : p.tri); };
 /* secteur et logo d'une ligne */
 const SECT_CASH = "Espèces";
-const sectOf = (p) => E.SECTORS[p.sector] || { label: "Secteur à choisir", color: "--ink3", icon: "tag" };
+const sectOf = (p) => E.SECTORS[p.sector] || { label: "Secteur à choisir", color: "var(--ink3)", icon: "tag" };
 function pfAvatar(p, big) {
   const S = sectOf(p), logos = data.settings.pfLogos !== false;
   const mono = `<span class="mono${String(p.mono || "").length > 3 ? " l4" : ""}">${esc(p.mono || "?")}</span>`;
   const inner = logos && p.domain ? `<img src="https://icons.duckduckgo.com/ip3/${esc(p.domain)}.ico" alt="" loading="lazy" onerror="this.parentNode.classList.add('nologo');this.replaceWith(document.createRange().createContextualFragment(this.dataset.f))" data-f='${mono.replace(/'/g, "&#39;")}'>` : mono;
-  return `<span class="pfav${big ? " big" : ""}${logos && p.domain ? "" : " nologo"}" style="--fc:var(${S.color})" title="${esc(S.label)}">${inner}</span>`;
+  return `<span class="pfav${big ? " big" : ""}${logos && p.domain ? "" : " nologo"}" style="--fc:${S.color}" title="${esc(S.label)}">${inner}</span>`;
 }
 function sectorDialog(isin) {
   const P = E.portfolio(data), PF = E.computePortfolio(data), p = PF.list.find((x) => x.isin === isin); if (!p) return;
   const L = (P.lines[isin] = P.lines[isin] || { name: p.name, ticker: "", kind: p.line.kind || "Action" });
   let cur = p.sector;
   dialog(p.name, `<div class="eyebrow" style="margin-bottom:6px">Secteur</div>
-    <div class="sectpick">${Object.entries(E.SECTORS).map(([k, S]) => `<button type="button" class="sectb${k === cur ? " on" : ""}" data-k="${k}" style="--fc:var(${S.color})"><span class="av sm">${ic(S.icon)}</span>${esc(S.label)}</button>`).join("")}</div>
+    ${(() => { const all = Object.entries(E.SECTORS), n = {}; for (const [, S] of all) n[S.fam] = (n[S.fam] || 0) + 1;
+      const groups = [...new Set(all.map(([, S]) => (n[S.fam] > 1 ? S.fam : "Autres secteurs")))].sort((a, b) => (a === "Autres secteurs") - (b === "Autres secteurs"));
+      const btn = ([k, S]) => `<button type="button" class="sectb${k === cur ? " on" : ""}" data-k="${k}" style="--fc:${S.color}"><span class="av sm">${ic(S.icon)}</span>${esc(S.label)}</button>`;
+      return groups.map((g) => `<div class="sectfam">${esc(g)}</div><div class="sectpick">${all.filter(([, S]) => (n[S.fam] > 1 ? S.fam : "Autres secteurs") === g).map(btn).join("")}</div>`).join(""); })()}
     <div class="eyebrow" style="margin:14px 0 6px">Logo</div>
     <label class="check"><input type="radio" name="sLg" value="logo"${L.noLogo ? "" : " checked"}> <span>Icône du site de la société</span></label>
     <label class="field" style="margin:6px 0 0 24px">Site<input id="sDom" value="${esc(L.domain || (L.noLogo ? "" : p.domain) || "")}" placeholder="ex. airliquide.com" autocomplete="off"></label>
-    <label class="check" style="margin-top:6px"><input type="radio" name="sLg" value="none"${L.noLogo ? " checked" : ""}> <span>Pas de logo : initiales sur la couleur du secteur <span class="pfav" style="--fc:var(${(E.SECTORS[cur] || { color: "--ink3" }).color});width:24px;height:24px;vertical-align:middle"><span class="mono" style="font-size:9px">${esc(p.mono)}</span></span></span></label>
+    <label class="check" style="margin-top:6px"><input type="radio" name="sLg" value="none"${L.noLogo ? " checked" : ""}> <span>Pas de logo : initiales sur la couleur du secteur <span class="pfav" style="--fc:${(E.SECTORS[cur] || { color: "var(--ink3)" }).color};width:24px;height:24px;vertical-align:middle"><span class="mono" style="font-size:9px">${esc(p.mono)}</span></span></span></label>
     <label class="switch" style="margin-top:12px"><input type="checkbox" id="sLogos"${data.settings.pfLogos !== false ? " checked" : ""}> <span>Logos pour toutes les sociétés <span class="muted">(fournis par DuckDuckGo)</span></span></label>`,
   [{ label: "Annuler" }, { label: "Enregistrer", primary: true, fn: () => {
     if (cur) L.sector = cur;
@@ -57,7 +60,7 @@ function renderBourse(main) {
   const sectList = Object.entries(bySect).sort((a, b) => b[1] - a[1]);
   if (T.cash > 0.5) sectList.push([SECT_CASH, T.cash]);
   const sectSum = sectList.reduce((a, [, v]) => a + v, 0);
-  const sectColor = (lab) => (lab === SECT_CASH ? "var(--ink3)" : `var(${(Object.values(E.SECTORS).find((S) => S.label === lab) || { color: "--ink3" }).color})`);
+  const sectColor = (lab) => (lab === SECT_CASH ? "var(--ink3)" : (Object.values(E.SECTORS).find((S) => S.label === lab) || { color: "var(--ink3)" }).color);
   const sectIcon = (lab) => (lab === SECT_CASH ? "piggy" : (Object.values(E.SECTORS).find((S) => S.label === lab) || { icon: "tag" }).icon);
   if (ui.pfSector && !bySect[ui.pfSector]) ui.pfSector = null;
   // équilibre actions en direct / ETF / espèces
@@ -95,7 +98,7 @@ function renderBourse(main) {
       <div class="chart" id="pfChart" style="height:240px"></div></section>` : ""}
     <section class="panel pad" style="margin-top:14px">
       <div class="chart-head"><div><div class="ttl"><h2>Lignes en portefeuille</h2>${IBTN}</div><div class="sub">${ui.pfSector ? `<button class="chip on" id="clrSect" type="button">${esc(ui.pfSector)} ✕</button> ` : ""}${openShown.length} ligne${openShown.length > 1 ? "s" : ""} · touche une ligne pour son détail</div><div class="sub infotxt" hidden>Le prix de revient inclut les frais d'achat. Le rendement total additionne plus-value latente, plus-values réalisées et dividendes, rapportés à tout ce que tu as investi dans la ligne. Le multiple compare ce que la ligne t'a rendu ou vaut à ce que tu y as mis. Avec les cours automatiques, un robot GitHub relève chaque soir de semaine les cours de clôture, qu'Ardoise lit à l'ouverture. Tu peux aussi saisir un cours à la main, à n'importe quelle date.</div></div>
-        <div class="row"><label class="sortsel">Trier <select id="pfSort">${[["valeur", "par valeur"], ["perf", "par variation"], ["nom", "par nom"]].map(([k, l]) => `<option value="${k}"${(ui.pfSort || "valeur") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label><button class="btn small" id="mkSet" type="button">${key ? "Cours automatiques ✓" : "Cours automatiques"}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button">Actualiser</button>` : ""}</div></div>
+        <div class="row pfbar"><label class="sortsel"><span class="lg">Trier</span> <select id="pfSort" aria-label="Trier">${[["valeur", "par valeur"], ["perf", "par variation"], ["nom", "par nom"]].map(([k, l]) => `<option value="${k}"${(ui.pfSort || "valeur") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label><button class="btn small" id="mkSet" type="button"><span class="lg">Cours automatiques</span><span class="sm">Cours auto</span>${key ? " ✓" : ""}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button" aria-label="Actualiser les cours"><span class="lg">Actualiser</span><span class="sm" aria-hidden="true">↻</span></button>` : ""}</div></div>
       ${key ? `<p class="sub" style="margin:-4px 0 8px">${mk.maj ? "Cours de clôture relevés par le robot le " + esc(dFR(mk.maj.slice(0, 10))) + " à " + esc(new Date(mk.maj).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })) : "Cours automatiques activés"}${mk.lastMsg ? " · " + esc(mk.lastMsg) : ""}</p>` : ""}
       <div class="tablewrap pf-desk"><table class="pf"><thead><tr><th>Valeur</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- latente</th><th>Dividendes</th><th>Rendement total</th><th>TRI</th></tr></thead><tbody>
       ${openSorted.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}">
@@ -120,9 +123,12 @@ function renderBourse(main) {
       </tbody></table></div>
       <div class="pfcards">${PF.closed.map((p) => pfCard(p, T.value)).join("")}</div></section>` : ""}
     <section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Par année</h2>${IBTN}</div><div class="sub infotxt" hidden>Courtage et taxe sur les transactions (TTF) viennent de tes avis d'opéré ; les frais du compte de tes relevés espèces. Les frais d'ETF ne sont pas prélevés : ils sont déjà dans le cours de l'ETF, BoursoBank les indique dans le relevé annuel de frais.</div>
-      <div class="tablewrap"><table class="ftab stack"><thead><tr><th>Année</th><th>Versé</th><th>Dividendes</th><th>Courtage</th><th>TTF</th><th>Frais du compte</th><th>Frais d'ETF</th><th>Total frais</th></tr></thead><tbody>
+      <div class="tablewrap yrtab"><table class="ftab stack"><thead><tr><th>Année</th><th>Versé</th><th>Dividendes</th><th>Courtage</th><th>TTF</th><th>Frais du compte</th><th>Frais d'ETF</th><th>Total frais</th></tr></thead><tbody>
       ${years.map((y) => { const tot = y.courtage + y.ttf + y.compte + y.produits; return `<tr><td><b>${esc(y.year)}</b>${y.stmt ? `<div class="sub">relevé BoursoBank : ${esc(eur(y.stmt.total))}</div>` : ""}</td><td>${y.invested ? esc(eur(y.invested)) : "–"}</td><td>${y.dividends ? esc(eur(y.dividends)) : "–"}</td><td>${esc(eur(y.courtage))}</td><td>${esc(eur(y.ttf))}</td><td>${y.compte ? esc(eur(y.compte)) : "–"}</td><td>${y.produits ? esc(eur(y.produits)) : "–"}</td><td><b>${esc(eur(tot))}</b></td></tr>`; }).join("")}
-      </tbody></table></div></section>
+      </tbody></table></div>
+      <div class="yrlist"><div class="yrh"><span></span><span>Versé</span><span>Dividendes</span><span>Frais</span><span></span></div>
+      ${years.map((y) => { const tot = y.courtage + y.ttf + y.compte + y.produits; const z = (v) => (v ? esc(eur0(v)) : "–"); return `<details class="yrc"><summary><b>${esc(y.year)}</b><span>${z(y.invested)}</span><span>${z(y.dividends)}</span><span class="tot">${esc(eur(tot))}</span><span class="chv">›</span></summary>
+        <div class="yrd"><div><span>Courtage</span><b>${esc(eur(y.courtage))}</b></div><div><span>TTF</span><b>${esc(eur(y.ttf))}</b></div><div><span>Frais du compte</span><b>${y.compte ? esc(eur(y.compte)) : "–"}</b></div><div><span>Frais d'ETF</span><b>${y.produits ? esc(eur(y.produits)) : "–"}</b></div>${y.stmt ? `<div class="full"><span>Relevé annuel BoursoBank</span><b>${esc(eur(y.stmt.total))}</b></div>` : ""}</div></details>`; }).join("")}</div></section>
     <p class="chkfoot">${ko.length || stmKo.length || orphanN ? `<span class="st ko">⚠ ${ko.length + stmKo.length + orphanN} point${ko.length + stmKo.length + orphanN > 1 ? "s" : ""} à regarder</span>` : `<span class="st ok">✓</span> ${PF.checks.length + PF.stmChecks.length} relevé${PF.checks.length + PF.stmChecks.length > 1 ? "s" : ""} vérifié${PF.checks.length + PF.stmChecks.length > 1 ? "s" : ""}, tout correspond`} · <button class="linkbtn" data-tochecks type="button">Voir le détail</button></p>
     </section>`;
   const nameOf = (k) => (PF.list.find((x) => x.isin === k) || {}).name || k;
@@ -156,7 +162,7 @@ function pfCard(p, total) {
   return `<div class="pfcard${on ? " on" : ""}${p.open ? "" : " shut"}" data-pf="${esc(p.isin)}" role="button" tabindex="0" aria-expanded="${on}">
     <div class="pfc-row">${pfAvatar(p, true)}<div class="pfc-mid"><div class="nm">${esc(p.name)}</div><div class="sub">${sub}</div></div>
       <div class="pfc-r"><b class="${p.open ? "" : tone(p.realized)}">${big}</b>${chipV != null && isFinite(chipV) ? `<span class="pchip ${tone(chipV)}">${pct(chipV)}</span>` : ""}</div></div>
-    ${w ? `<div class="pfc-w" style="--fc:var(${S.color})"><i style="width:${w}%"></i></div>` : ""}
+    ${w ? `<div class="pfc-w" style="--fc:${S.color}"><i style="width:${w}%"></i></div>` : ""}
     ${on ? `<div class="pfc-det">${lineDetail(p)}</div>` : ""}</div>`;
 }
 /* détail d'une ligne : chiffres clés, cours, secteur, liens, opérations (PC et téléphone) */
@@ -175,7 +181,7 @@ function lineDetail(p) {
   return `<div class="pfd">
     <div class="pfd-k">${k.map(([l, v, t, raw]) => `<div><span>${l}</span><b class="${t || ""}">${raw ? v : esc(v)}</b></div>`).join("")}</div>
     ${p.open ? `<div class="pfd-price"><input type="number" step="0.001" inputmode="decimal" data-price="${esc(p.isin)}" value="${p.price != null ? p.price : ""}" placeholder="cours" aria-label="Cours du jour de ${esc(p.name)}"><span class="s">${p.priceDate ? "Cours du " + esc(dFR(p.priceDate.slice(0, 10))) + "<br>" + esc(p.priceSrc || "") : "Aucun cours connu"}</span><button class="linkbtn" type="button" data-addprice="${esc(p.isin)}">+ Cours à une date</button></div>` : ""}
-    <div class="pfd-acts"><button class="sectchip" type="button" data-sect="${esc(p.isin)}" style="--fc:var(${S.color})">${ic(S.icon)} ${esc(S.label)} ›</button>${/^NOM:/.test(p.isin) ? "" : `<a class="pill" href="${fiche}" target="_blank" rel="noopener">Fiche</a><a class="pill" href="https://news.google.com/search?q=${encodeURIComponent(p.line.name || p.name)}&hl=fr&gl=FR&ceid=FR:fr" target="_blank" rel="noopener">Actualités</a>`}${p.open ? `<button class="pill" type="button" data-tick="${esc(p.isin)}">${tick ? "Cotation " + esc(tick) : "Code de cotation ?"}</button>` : ""}</div>
+    <div class="pfd-acts"><button class="sectchip" type="button" data-sect="${esc(p.isin)}" style="--fc:${S.color}">${ic(S.icon)} ${esc(S.label)} ›</button>${/^NOM:/.test(p.isin) ? "" : `<a class="pill" href="${fiche}" target="_blank" rel="noopener">Fiche</a><a class="pill" href="https://news.google.com/search?q=${encodeURIComponent(p.line.name || p.name)}&hl=fr&gl=FR&ceid=FR:fr" target="_blank" rel="noopener">Actualités</a>`}${p.open ? `<button class="pill" type="button" data-tick="${esc(p.isin)}">${tick ? "Cotation " + esc(tick) : "Code de cotation ?"}</button>` : ""}</div>
     ${known.length ? `<details class="pfd-known"><summary>Cours connus <span class="muted">${known.length}</span></summary>${known.slice(0, 40).map((x) => `<div class="r"><span>${esc(dFR(x.date))}</span><b>${esc(eur(x.value))}</b><span class="muted">${esc(x.src)}</span>${x.src === "saisi" ? `<button class="linkbtn" type="button" data-delprice="${esc(p.isin)}|${esc(x.date)}|${esc(x.src)}">Retirer</button>` : "<span></span>"}</div>`).join("")}${known.length > 40 ? `<p class="sub">… et ${known.length - 40} plus anciens</p>` : ""}</details>` : ""}
     <div class="pfd-ops">${shown.map((e) => `<div><span class="d">${esc(dFR(e.date))}</span><span>${labOf(e)}${e.qty != null && e.type !== "div" ? " · " + esc(qtyFR(e.qty)) : ""}${e.t && e.t.price ? `<span class="muted"> à ${esc(eur(e.t.price))}</span>` : ""}${e.t && e.t.src === "espèces" ? ` <span class="muted">(relevé espèces)</span>` : ""}</span><span class="a">${e.type === "ratio" ? "–" : esc(eur(e.net != null ? e.net : e.cost || 0))}${e.realized != null ? `<span class="${tone(e.realized)}"> ${esc(signed(e.realized))}</span>` : ""}</span></div>`).join("")}</div>
     ${evs.length > 3 ? `<button class="linkbtn more" type="button" data-allops="${esc(p.isin)}">${all ? "Réduire" : `Voir les ${evs.length} opérations ›`}</button>` : ""}
