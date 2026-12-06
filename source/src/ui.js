@@ -702,6 +702,19 @@ const KIND_LONG = { epargne: "Livret / épargne", bourse: "Bourse (PEA, compte-t
 /* ajouter ou modifier un compte du patrimoine ; clôture et suppression depuis la même fenêtre */
 function assetDialog(id, onCreated) {
   const a = id ? data.assets.find((x) => x.id === id) : null, an = id ? C.assetNow.find((x) => x.id === id) || {} : {};
+  // suppression : sans historique, directe ; avec valeurs saisies ou virements, en effaçant l'historique (doublon, compte créé par erreur)
+  const delZone = () => {
+    const u = E.assetUsage(data, id);
+    if (u.subs) return `<p class="sub">Impossible : ce compte est suivi par tes relevés importés.</p>`;
+    if (an.pfAuto) return `<p class="sub">Ce compte est calculé depuis tes documents PEA (page Bourse).</p><button class="btn small danger" id="aDel" type="button">Supprimer ce compte</button>`;
+    if (!u.vals && !u.tx) return `<p class="sub">Ce compte n'a jamais servi : il peut disparaître sans rien changer à tes chiffres.</p><button class="btn small danger" id="aDel" type="button">Supprimer ce compte</button>`;
+    const others = C.assetNow.filter((x) => x.id !== id && !x.closed && !x.fromStatements && (!x.hidden || x.pfAuto));
+    const pf = others.find((x) => x.pfAuto), def = (a.kind === "bourse" && pf) || others.find((x) => x.kind === a.kind) || others[0];
+    const what = [u.vals ? `${u.vals} valeur${u.vals > 1 ? "s" : ""} saisie${u.vals > 1 ? "s" : ""}` : "", u.tx ? `${u.tx} virement${u.tx > 1 ? "s" : ""} rattaché${u.tx > 1 ? "s" : ""}` : ""].filter(Boolean).join(" et ");
+    return `<p class="sub">Ce compte a ${what}. Pour un doublon ou un compte créé par erreur, tu peux le supprimer avec son historique : il disparaît aussi de ton patrimoine passé. Pour un compte que tu as vraiment fermé, clôture-le plutôt.</p>
+      ${u.tx ? (others.length ? `<label class="field">Rattacher ses virements à<select id="aMove">${others.map((x) => `<option value="${esc(x.id)}"${def && x.id === def.id ? " selected" : ""}>${esc(x.name)}${x.pfAuto ? " (calculé depuis tes documents)" : ""}</option>`).join("")}</select></label>` : `<p class="sub">Crée d'abord le compte où rattacher ses virements.</p>`) : ""}
+      ${!u.tx || others.length ? `<button class="btn small danger" id="aDel" type="button" style="margin-top:8px">Supprimer avec son historique</button>` : ""}`;
+  };
   const banks = [...new Set([...Object.values(E.BANKS), ...data.assets.map((x) => x.bank)].filter(Boolean))].sort((x, y) => x.localeCompare(y, "fr"));
   const today = todayISO();
   const body = `<div class="acc-form">
@@ -713,7 +726,7 @@ function assetDialog(id, onCreated) {
       <p class="sub" style="margin:0">Facultatif. Mets le solde d'un relevé que tu as sous la main, par exemple en fin de mois : Ardoise reconstitue les mois d'avant à partir de tes virements. Un livret tout neuf : laisse vide.</p>` : ""}
     ${a ? (a.closed ? `<div class="acc-zone"><div class="eyebrow">Clôturé le ${esc(dFR(a.closed))}</div><p class="sub">Sa valeur est à 0 depuis cette date ; son historique reste dans la courbe.</p><button class="btn small" id="aReopen" type="button">Rouvrir le compte</button></div>`
       : `<div class="acc-zone"><div class="eyebrow">Clôturer</div><p class="sub">Le compte passe à 0 à cette date et rejoint « Comptes clôturés ». Son historique est gardé.</p><div class="row"><input id="aClose" type="date" min="2000-01-01" max="2099-12-31" value="${today}" aria-label="Date de clôture"><button class="btn small" id="aCloseBtn" type="button">Clôturer</button></div>${a.fromStatements ? "" : `<p class="sub" style="margin-top:6px">Pense à classer le virement de fermeture « Épargne / placement » vers ce compte : les intérêts versés ce jour-là y compris, il ne restera rien.</p>`}</div>`) : ""}
-    ${a ? `<div class="acc-zone"><div class="eyebrow">Supprimer</div>${an.used ? `<p class="sub">Impossible : ce compte a un historique (valeurs saisies ou virements rattachés). Clôture-le plutôt.</p>` : `<p class="sub">Ce compte n'a jamais servi : il peut disparaître sans rien changer à tes chiffres.</p><button class="btn small danger" id="aDel" type="button">Supprimer ce compte</button>`}</div>` : ""}
+    ${a ? `<div class="acc-zone"><div class="eyebrow">Supprimer</div>${delZone()}</div>` : ""}
   </div>`;
   const form = () => ({ name: $("#aName").value, bank: $("#aBank").value, kind: $("#aKind") ? $("#aKind").value : a && a.kind });
   const done = (msg) => { $("#dlg").close(); after(msg); };
@@ -729,7 +742,8 @@ function assetDialog(id, onCreated) {
   const ro = $("#aReopen"); if (ro) ro.onclick = () => { E.reopenAsset(data, id); done("Compte rouvert."); };
   const del = $("#aDel"); if (del) del.onclick = () => {
     if (del.dataset.sure !== "1") { del.dataset.sure = "1"; del.textContent = "Confirmer la suppression"; return; }
-    const r = E.deleteAsset(data, id); if (r.error) return toast(r.error); done("Compte supprimé.");
+    const mv = $("#aMove"), r = E.deleteAsset(data, id, { force: true, moveTo: mv ? mv.value : null }); if (r.error) return toast(r.error);
+    done(mv ? "Compte supprimé, ses virements sont rattachés à « " + (mv.options[mv.selectedIndex] || {}).text + " »." : "Compte supprimé.");
   };
 }
 function renderPat(main) {

@@ -2050,17 +2050,29 @@
     return {};
   }
   function reopenAsset(data, id) { const a = data.assets.find((x) => x.id === id); if (a) delete a.closed; return {}; }
-  function deleteAsset(data, id) {
+  function assetUsage(data, id) {
+    return { vals: data.valuations.filter((v) => v.asset === id).length, tx: data.tx.filter((t) => t.cp === id || t.asset === id).length, subs: Object.values(data.subs).filter((s) => s.asset === id).length };
+  }
+  // supprime un compte ; avec force, efface aussi ses valeurs saisies et rattache ses virements à moveTo
+  function deleteAsset(data, id, opts) {
+    opts = opts || {};
     const a = data.assets.find((x) => x.id === id); if (!a) return { error: "Compte introuvable." };
-    if (assetUsed(data, id)) return { error: "Ce compte a un historique : clôture-le plutôt, pour garder ton patrimoine passé juste." };
+    const u = assetUsage(data, id);
+    if (u.subs) return { error: "Ce compte est suivi par tes relevés importés : il ne peut pas être supprimé." };
+    if ((u.vals || u.tx) && !opts.force) return { error: "Ce compte a un historique : clôture-le plutôt, pour garder ton patrimoine passé juste." };
+    const to = opts.moveTo ? data.assets.find((x) => x.id === opts.moveTo && x.id !== id) : null;
+    if (u.tx && !to) return { error: "Choisis le compte où rattacher ses virements." };
+    if (u.tx) for (const t of data.tx) { if (t.cp === id) t.cp = to.id; if (t.asset === id) t.asset = to.id; }
+    data.valuations = data.valuations.filter((v) => v.asset !== id);
     data.assets = data.assets.filter((x) => x !== a);
     if (DEFAULT_ASSETS.some((d) => d.id === id)) { data.removedAssets = data.removedAssets || []; if (!data.removedAssets.includes(id)) data.removedAssets.push(id); }
-    for (const k in data.rules) if (data.rules[k].cp === id) delete data.rules[k].cp;
+    for (const k in data.rules) if (data.rules[k].cp === id) { if (to) data.rules[k].cp = to.id; else delete data.rules[k].cp; }
     return {};
   }
 
+
   const api = {
-    changeStart, assetUsed, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, ASSET_KINDS_USER,
+    changeStart, assetUsed, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, assetUsage, ASSET_KINDS_USER,
     SECTORS, lineLook, addLinePrice, delLinePrice, portfolio, importOrder, importPea, addAdjust, delAdjust, xirr, computePortfolio, setStartPosition, KNOWN_TICKERS,
     TYPES, TYPE_LABEL, BANKS, BANK_SHORT, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,
     DEFAULT_FAMILIES, DEFAULT_CATEGORIES, cats, fams, famOf, famInfo, catInfo, knownCat,
