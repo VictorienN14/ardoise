@@ -175,14 +175,19 @@ function fixDialog(f) {
 /* courbe valeur / investi, avec lecture au doigt ou à la souris */
 function drawPfChart(S) {
   const el = $("#pfChart"); if (!el) return;
-  const W = el.clientWidth || 600, H = el.clientHeight || 240, pl = 8, pr = 8, pt = 12, pb = 22;
-  const vals = S.flatMap((s) => [s.value, s.invested]), max = Math.max(...vals) * 1.06 || 1, min = Math.min(0, ...vals);
+  const W = el.clientWidth || 600, H = el.clientHeight || 240, pl = 46, pr = 8, pt = 12, pb = 22;
+  // échelle : 4 graduations rondes (1, 2 ou 5 × 10ⁿ)
+  const vals = S.flatMap((s) => [s.value, s.invested]), raw = Math.max(...vals) || 1, min = Math.min(0, ...vals);
+  const st0 = raw / 4, mag = Math.pow(10, Math.floor(Math.log10(st0))), stp = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((v) => v >= st0) || st0;
+  const max = Math.ceil(raw / stp) * stp, ticks = []; for (let v = 0; v <= max + 1e-9; v += stp) ticks.push(v);
+  const kfmt = (v) => (v >= 1000 ? (Math.round((v / 1000) * 10) / 10).toString().replace(".", ",") + " k€" : Math.round(v) + " €");
   const x = (i) => pl + (i * (W - pl - pr)) / Math.max(1, S.length - 1), y = (v) => pt + (1 - (v - min) / (max - min)) * (H - pt - pb);
   const path = (k) => S.map((s, i) => (i ? "L" : "M") + x(i).toFixed(1) + "," + y(s[k]).toFixed(1)).join("");
   const area = path("value") + `L${x(S.length - 1).toFixed(1)},${y(min).toFixed(1)}L${x(0).toFixed(1)},${y(min).toFixed(1)}Z`;
   const step = Math.max(1, Math.ceil(S.length / (W < 500 ? 4 : 8)));
   const mon = (d) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }).replace(".", "");
   el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Valeur du PEA et sommes investies, fin de chaque mois">
+    ${ticks.map((v) => `<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--line2)" stroke-width="1"/><text x="${pl - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${kfmt(v)}</text>`).join("")}
     <path d="${area}" fill="var(--c1)" opacity=".08"/>
     <path d="${path("invested")}" fill="none" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="4 4"/>
     <path d="${path("value")}" fill="none" stroke="var(--c1)" stroke-width="2"/>
