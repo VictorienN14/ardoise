@@ -279,8 +279,10 @@
 
   function detectPdfKind(fullText) {
     const t = fullText.replace(/\s+/g, " ");
-    if (/OPERATION DE BOURSE/i.test(t) && /(boursobank|boursorama)/i.test(t)) return "bourse";
-    if (/(boursobank|boursorama)/i.test(t)) {
+    // les documents d'avant 2023 ne portent pas le nom de la banque, seulement son code (40618) dans les références du compte
+    const bourso = /(boursobank|boursorama)/i.test(t) || /R[ée]f[ée]rences de votre compte titres\s*40618\b/i.test(t) || /\b40618\s+80290\b/.test(t);
+    if (/OPERATION DE BOURSE/i.test(t) && bourso) return "bourse";
+    if (bourso) {
       if (/RELEVE COMPTE TITRES/i.test(t)) return "pea_titres";
       if (/AVIS D.OPERATION SUR TITRES/i.test(t)) return "pea_ost";
       if (/COUPONS REMBOURSEMENTS/i.test(t)) return "pea_coupons";
@@ -569,7 +571,7 @@
     } else if (p.kind === "pea_ost") {
       P.ost = P.ost || [];
       if (P.ost.some((o) => o.date === p.date && o.isin === p.isin && o.type === p.type)) rep.dup = 1;
-      else { P.ost.push({ date: p.date, isin: p.isin, name: p.name, type: p.type, credited: p.credited, held: p.held, handled: p.handled, file: fileName }); rep.added = 1; }
+      else { P.ost.push({ date: p.date, isin: p.isin, name: p.name, type: p.type, credited: p.credited, held: p.held, handled: p.handled, effect: p.effect, file: fileName }); rep.added = 1; }
       rep.type = p.type; rep.handled = p.handled;
     } else if (p.kind === "pea_frais") {
       if (P.feesYear[p.year]) rep.dup = 1; else rep.added = 1;
@@ -659,7 +661,7 @@
     for (const a of adjust) ev.push({ date: a.date, type: a.kind === "gratuite" ? "gratuite" : "depart", isin: canon(a.isin), name: a.name, qty: a.qty, cost: a.cost, adj: a.id });
     for (const t of trades) ev.push({ date: t.date, type: t.side, isin: t.isin, name: t.name, qty: t.qty, net: t.net, fees: t.fees, t });
     for (const d of divs) ev.push({ date: d.date, type: "div", isin: d.isin, name: d.name, net: d.net, d });
-    for (const o of ost) if (o.handled) ev.push({ date: o.date, type: "gratuite", isin: canon(o.isin), name: o.name, qty: o.credited, cost: 0, ost: true });
+    for (const o of ost) if ((o.effect || (o.handled ? "gratuite" : "")) === "gratuite" && o.credited > 0) ev.push({ date: o.date, type: "gratuite", isin: canon(o.isin), name: o.name, qty: o.credited, cost: 0, ost: true });
     const ord = { depart: 0, gratuite: 1, achat: 2, vente: 3, div: 4 };
     const sortEv = () => ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ord[a.type] - ord[b.type]));
     sortEv();
@@ -992,12 +994,16 @@
   function parsePeaOst(pages) {
     const all = pages.map((pg) => groupLines(pg).map(lineText).join("\n")).join("\n");
     const out = { kind: "pea_ost", account: "PEA", warnings: [] };
-    const t = all.match(/\b(ATTRIBUTION GRATUITE|DIVISION(?: DU NOMINAL)?|REGROUPEMENT|ECHANGE|FUSION|OFFRE PUBLIQUE[A-Z ]*|CONVERSION|REMBOURSEMENT)\b/);
-    const i = all.match(/Code Valeur\s*:\s*([A-Z]{2}[A-Z0-9]{9}[0-9])/), n = all.match(/\n([^\n]+)\n[^\n]*Code Valeur/);
+    // l'intitulé de l'opération et le nom de la valeur sont les deux lignes au-dessus du code valeur
+    const tn = all.match(/\n([^\n]+)\n([^\n]+)\n[^\n]*Code Valeur/);
+    const t = tn ? [null, tn[1].replace(/\s+\d+\/\d+$/, "").trim()] : null;
+    const i = all.match(/Code Valeur\s*:\s*([A-Z]{2}[A-Z0-9]{9}[0-9])/), n = tn ? [null, tn[2]] : null;
     const d = all.match(/\bLe (\d{2}\/\d{2}\/\d{4})/), c = all.match(/comptabilis[ée]e? [àa] votre compte (\d+(?:,\d+)?) titres?/i), h = all.match(/Nombre de titres\s*:\s*(\d+(?:,\d+)?)/i);
     out.type = t ? t[1] : "OPÉRATION SUR TITRES"; out.isin = i ? i[1] : null; out.name = n ? n[1].trim() : ""; out.date = d ? dmy(d[1]) : null;
     out.credited = c ? frNum(c[1]) : null; out.held = h ? frNum(h[1]) : null;
-    out.handled = out.type === "ATTRIBUTION GRATUITE" && out.credited > 0;
+    // effet sur les quantités : actions gratuites comptées ; opérations qui changent le nombre de titres à signaler ; le reste est une simple information
+    out.effect = /ATTRIBUTION GRATUITE/i.test(out.type) && out.credited > 0 ? "gratuite" : /DIVISION|REGROUPEMENT|ECHANGE|[ÉE]CHANGE|FUSION|CONVERSION|OFFRE PUBLIQUE|ATTRIBUTION/i.test(out.type) ? "inconnu" : "info";
+    out.handled = out.effect !== "inconnu";
     if (!out.isin || !out.date) out.error = "Avis d'opération sur titres illisible.";
     return out;
   }
@@ -1007,7 +1013,7 @@
     const amt = (re) => { const m = all.match(re); if (!m) return 0; return /^-$/.test(m[1].trim()) ? 0 : frNum(m[1]); };
     const y = all.match(/RELEV[ÉE] ANNUEL DE FRAIS\s*:\s*(\d{4})/i);
     const out = { kind: "pea_frais", account: "PEA", year: y ? +y[1] : null, warnings: [] };
-    out.negociation = amt(/Frais de n[ée]gociation BoursoBank\s+([\d\s.,]+|-)/i);
+    out.negociation = amt(/Frais de n[ée]gociation (?:BoursoBank|Boursorama Banque)\s+([\d\s.,]+|-)/i);
     out.taxes = amt(/Montant total des taxes li[ée]es aux\s+([\d\s.,]+|-)/i);
     out.produits = amt(/FRAIS LI[ÉE]S AUX PRODUITS[^\n]*\n[^\n]*MONTANT EN EUROS[^\n]*\n\s*([\d\s.,]+|-)/i);
     out.total = amt(/\nTOTAL\s+([\d\s.,]+)/);
