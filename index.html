@@ -1323,6 +1323,17 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (const o of ost) if (o.newIsin && o.isin && o.newIsin !== o.isin) alias[o.newIsin] = o.isin; // le nouvel ISIN d'un regroupement reste la même ligne
     const canon = (isin) => { let k = isin; for (let i = 0; i < 6 && alias[k]; i++) k = alias[k]; return k; };
     const link = (from, to) => { if (from && to && from !== to && !alias[from] && canon(to) !== from) alias[from] = to; };
+    // ISIN « prime de fidélité » (PF28…) ou provisoire (PROM) : même ligne que la valeur de base, même si des ordres les utilisent
+    const namesOf = {};
+    const nm = (isin, n) => { if (isin && n) (namesOf[isin] = namesOf[isin] || new Set()).add(String(n)); };
+    for (const s of snaps) for (const l of s.lines) nm(l.isin, l.name);
+    for (const c of coupons) nm(c.isin, c.name); for (const o of ost) nm(o.isin, o.name); for (const t of trades) { nm(t.isin, t.name); nm(t.isin, t.cashName); }
+    const LOY = /PRIME FIDEL|\bPF\d{2}\b|\bPROM\b/i, isLoy = (i) => [...(namesOf[i] || [])].some((n) => LOY.test(n));
+    for (const L of Object.keys(namesOf).filter(isLoy)) {
+      const keys = new Set([...namesOf[L]].map(nameKey2));
+      const base = Object.keys(namesOf).filter((i) => i !== L && !isLoy(i) && [...namesOf[i]].some((n) => keys.has(nameKey2(n)))).sort((a, b) => trades.filter((t) => t.isin === b).length - trades.filter((t) => t.isin === a).length)[0];
+      if (base) link(L, base);
+    }
     const traded = new Set(trades.map((t) => t.isin));
     const k2isin = {}; for (const t of trades) { const k = nameKey2(t.cashName || t.name); if (k && !k2isin[k]) k2isin[k] = t.isin; }
     for (const s of snaps) for (const l of s.lines) if (!traded.has(l.isin) && !alias[l.isin]) { const k = nameKey2(l.name); if (k2isin[k]) link(l.isin, k2isin[k]); }
@@ -1369,6 +1380,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     // 5b. le dernier relevé titres fait foi : les titres qu'aucun document n'explique étaient détenus avant le premier document.
     // Leur coût est choisi pour retrouver exactement le prix de revient imprimé sur ce relevé.
     const lastSnap = snaps.length ? snaps[snaps.length - 1] : null, implied = [];
+    const RIGHTS = /\bDS\s?\d{0,4}\b|\bDPS\b|\bDROITS?\b/i; // droits de souscription : reçus puis vendus ou périmés en quelques semaines
     if (lastSnap) {
       const d0 = [...ev.map((e) => e.date), ...(P.cashStm || []).map((x) => x.from)].filter(Boolean).sort()[0] || lastSnap.date;
       const t0 = isoAdd(d0 < lastSnap.date ? d0 : lastSnap.date, -1);
@@ -1395,13 +1407,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         if (target > 0 && snapQ[isin].pru) { const b = sim(isin, 0, q0).c, a = sim(isin, 1, q0).c - b; if (a > 1e-9) c0 = (snapQ[isin].pru * target - b) / a; }
         if (c0 != null && c0 < 0 && c0 > -0.01 * target * snapQ[isin].pru) c0 = 0; // arrondi du prix de revient imprimé
         const nmI = (snapQ[isin] || {}).name || (ev.find((e) => e.isin === isin) || {}).name || "";
-        if (/\b(DS|DPS)\b|DROITS? (DE |PREF)/i.test(nmI)) c0 = 0; // droits de souscription : reçus gratuitement
+        if (RIGHTS.test(nmI)) c0 = 0; // droits de souscription : reçus gratuitement
         if (c0 == null || c0 < 0) {
           const s0 = snaps.find((x) => x.lines.some((l) => canon(l.isin) === isin)), l0 = s0 && s0.lines.find((l) => canon(l.isin) === isin), sell = ev.find((e) => e.isin === isin && e.type === "vente");
           c0 = q0 * ((l0 && (l0.pru || l0.price)) || (sell && sell.t && sell.t.price) || 0);
         }
-        const nm = (snapQ[isin] || {}).name || (ev.find((e) => e.isin === isin) || {}).name || isin;
-        implied.push({ date: t0, type: "depart", isin, name: nm, qty: q0, cost: r2(c0), implied: true, from: lastSnap.date });
+        const firstEv = ev.find((e) => e.isin === isin), firstSnap = snaps.find((x) => x.lines.some((l) => canon(l.isin) === isin));
+        const dLine = [firstEv && firstEv.date, firstSnap && firstSnap.date].filter(Boolean).sort()[0];
+        implied.push({ date: dLine ? isoAdd(dLine, -1) : t0, type: "depart", isin, name: nmI || isin, qty: q0, cost: r2(c0), implied: true, from: lastSnap.date, rights: RIGHTS.test(nmI) });
       }
       if (implied.length) { ev.push(...implied); sortEv(); }
     }
@@ -1489,6 +1502,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const rows = [], seen = new Set();
       for (const l of s.lines) {
         const isin = canon(l.isin); seen.add(isin);
+        if (RIGHTS.test(l.name)) continue;
         const q = qtyAt(isin, s.date);
         if (Math.abs(q - l.qty) > 1e-6) {
           const tradedBefore = ev.some((e) => e.isin === isin && e.date <= s.date && (e.type === "achat" || e.type === "vente"));
@@ -1499,7 +1513,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         }
       }
       for (const isin of new Set(ev.filter((e) => e.date <= s.date && e.type !== "div").map((e) => e.isin))) {
-        if (seen.has(isin)) continue; const q = qtyAt(isin, s.date);
+        if (seen.has(isin) || RIGHTS.test((L[isin] || {}).name || "")) continue; const q = qtyAt(isin, s.date);
         if (Math.abs(q) > 1e-6) rows.push({ isin, name: (L[isin] || {}).name || isin, expected: 0, computed: q, fix: null });
       }
       const c = cashCovered(s.date) ? cashAt(s.date) : null;
@@ -1510,7 +1524,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const stmChecks = stm.map((s, i) => {
       const prev = stm[i - 1];
       const gap = prev && prev.closing && s.opening ? Math.abs(prev.closing.solde - s.opening.solde) > 0.005 && !cashRows.some((r) => r.stm === s.id && r.kind === "reprise") : false;
-      const hole = prev && prev.to && s.from && isoAdd(prev.to, 1) < s.from && daysBetween(prev.to, s.from) > 3;
+      // pas de relevé les mois sans mouvement : un trou n'est suspect que si les soldes ne s'enchaînent pas
+      const hole = false;
       return { from: s.from, to: s.to, file: s.file, ok: (!s.check || s.check.ok) && !gap, check: s.check, gap, hole };
     });
     // 9. valeur du PEA jour par jour (positions au dernier cours connu + espèces)
