@@ -967,6 +967,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (/OPERATION DE BOURSE/i.test(t) && /(boursobank|boursorama)/i.test(t)) return "bourse";
     if (/(boursobank|boursorama)/i.test(t)) {
       if (/RELEVE COMPTE TITRES/i.test(t)) return "pea_titres";
+      if (/AVIS D.OPERATION SUR TITRES/i.test(t)) return "pea_ost";
       if (/COUPONS REMBOURSEMENTS/i.test(t)) return "pea_coupons";
       if (/RELEV[ÉE] ANNUEL DE FRAIS/i.test(t)) return "pea_frais";
       if (/RELEVE COMPTE ESPECES/i.test(t)) return "pea_cash";
@@ -1250,6 +1251,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       }
       P.coupons.sort((a, b) => (a.date < b.date ? -1 : 1));
       rep.total = r2(p.rows.reduce((s, r) => s + r.net, 0));
+    } else if (p.kind === "pea_ost") {
+      P.ost = P.ost || [];
+      if (P.ost.some((o) => o.date === p.date && o.isin === p.isin && o.type === p.type)) rep.dup = 1;
+      else { P.ost.push({ date: p.date, isin: p.isin, name: p.name, type: p.type, credited: p.credited, held: p.held, handled: p.handled, file: fileName }); rep.added = 1; }
+      rep.type = p.type; rep.handled = p.handled;
     } else if (p.kind === "pea_frais") {
       if (P.feesYear[p.year]) rep.dup = 1; else rep.added = 1;
       P.feesYear[p.year] = { negociation: p.negociation, taxes: p.taxes, produits: p.produits, total: p.total, courtageActions: p.courtageActions, courtageETF: p.courtageETF, file: fileName };
@@ -1279,7 +1285,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2, v = npv(mid); if (Math.abs(v) < 1e-7) return mid; if (v * vlo > 0) { lo = mid; vlo = v; } else hi = mid; }
     return (lo + hi) / 2;
   }
-  const nameKey = (s) => norm(String(s || "")).toUpperCase().replace(/[^A-Z0-9]+/g, " ").replace(/\b(PF\d+|PROM|NOM|NOMINATIF|ACT|ACTION|SA|SE)\b/g, " ").replace(/\s+/g, " ").trim();
+  const nameKey = (s) => norm(String(s || "")).toUpperCase().replace(/[^A-Z0-9]+/g, " ").replace(/\b(PF\d+|PROM|NOM|NOMINATIF|ACT|ACTION|SA|SE|PRIME|PRIMES|FIDEL|FIDELITE|\d{4})\b/g, " ").replace(/\s+/g, " ").trim();
   const nameKey2 = (s) => nameKey(s).split(" ").slice(0, 2).join(" ");
 
   // Positions, prix de revient (frais inclus), plus-values, dividendes, frais, rendement, multiple et TRI
@@ -1293,6 +1299,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (const c of coupons) learn(c.name, c.isin);
     for (const o of P.orders) learn(o.name, o.isin);
     for (const a of adjust) learn(a.name, a.isin);
+    const ost = P.ost || [];
     for (const s of P.start || []) learn(s.name, s.isin);
     const isinOf = (name) => byName[nameKey(name)] || byName2[nameKey2(name)] || null;
     // 2. ordres : avis d'opéré, complétés par les achats/ventes du relevé espèces sans avis
@@ -1310,6 +1317,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const traded = new Set(trades.map((t) => t.isin));
     const k2isin = {}; for (const t of trades) { const k = nameKey2(t.cashName || t.name); if (k && !k2isin[k]) k2isin[k] = t.isin; }
     for (const s of snaps) for (const l of s.lines) if (!traded.has(l.isin) && !alias[l.isin]) { const k = nameKey2(l.name); if (k2isin[k] && k2isin[k] !== l.isin) alias[l.isin] = k2isin[k]; }
+    for (const o of ost) if (o.isin && !traded.has(o.isin) && !alias[o.isin]) { const k = nameKey2(o.name); if (k2isin[k] && k2isin[k] !== o.isin) alias[o.isin] = k2isin[k]; }
     for (const c of coupons) if (!traded.has(c.isin) && !alias[c.isin]) { const k = nameKey2(c.name); if (k2isin[k] && k2isin[k] !== c.isin) alias[c.isin] = k2isin[k]; }
     const canon = (isin) => alias[isin] || isin;
     for (const t of trades) t.isin = canon(t.isin);
@@ -1336,8 +1344,43 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (const a of adjust) ev.push({ date: a.date, type: a.kind === "gratuite" ? "gratuite" : "depart", isin: canon(a.isin), name: a.name, qty: a.qty, cost: a.cost, adj: a.id });
     for (const t of trades) ev.push({ date: t.date, type: t.side, isin: t.isin, name: t.name, qty: t.qty, net: t.net, fees: t.fees, t });
     for (const d of divs) ev.push({ date: d.date, type: "div", isin: d.isin, name: d.name, net: d.net, d });
+    for (const o of ost) if (o.handled) ev.push({ date: o.date, type: "gratuite", isin: canon(o.isin), name: o.name, qty: o.credited, cost: 0, ost: true });
     const ord = { depart: 0, gratuite: 1, achat: 2, vente: 3, div: 4 };
-    ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ord[a.type] - ord[b.type]));
+    const sortEv = () => ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ord[a.type] - ord[b.type]));
+    sortEv();
+    // 5b. le dernier relevé titres fait foi : les titres qu'aucun document n'explique étaient détenus avant le premier document.
+    // Leur coût est choisi pour retrouver exactement le prix de revient imprimé sur ce relevé.
+    const lastSnap = snaps.length ? snaps[snaps.length - 1] : null, implied = [];
+    if (lastSnap) {
+      const d0 = [...ev.map((e) => e.date), ...(P.cashStm || []).map((x) => x.from)].filter(Boolean).sort()[0] || lastSnap.date;
+      const t0 = isoAdd(d0 < lastSnap.date ? d0 : lastSnap.date, -1);
+      const sim = (isin, C0, Q0) => {
+        let q = Q0, c = C0;
+        for (const e of ev) {
+          if (e.date > lastSnap.date) break; if (e.isin !== isin) continue;
+          if (e.type === "achat") { q += e.qty; c += e.net; } else if (e.type === "depart") { q += e.qty; c += e.cost; } else if (e.type === "gratuite") q += e.qty;
+          else if (e.type === "vente") { if (q > 1e-9) c -= (c / q) * Math.min(e.qty, q); q -= e.qty; }
+        }
+        return { q, c };
+      };
+      const snapQ = {};
+      for (const l of lastSnap.lines) { const k = canon(l.isin); snapQ[k] = snapQ[k] || { qty: 0, pru: l.pru || l.price, name: l.name }; snapQ[k].qty += l.qty; }
+      const keys = new Set([...Object.keys(snapQ), ...ev.filter((e) => e.date <= lastSnap.date && e.type !== "div").map((e) => e.isin)]);
+      for (const isin of keys) {
+        const target = snapQ[isin] ? snapQ[isin].qty : 0, q0 = Math.round((target - sim(isin, 0, 0).q) * 1e6) / 1e6;
+        if (q0 <= 1e-6) continue; // en trop : une vente manque, le contrôle le signale
+        let c0 = null;
+        if (target > 0 && snapQ[isin].pru) { const b = sim(isin, 0, q0).c, a = sim(isin, 1, q0).c - b; if (a > 1e-9) c0 = (snapQ[isin].pru * target - b) / a; }
+        if (c0 != null && c0 < 0 && c0 > -0.01 * target * snapQ[isin].pru) c0 = 0; // arrondi du prix de revient imprimé
+        if (c0 == null || c0 < 0) {
+          const s0 = snaps.find((x) => x.lines.some((l) => canon(l.isin) === isin)), l0 = s0 && s0.lines.find((l) => canon(l.isin) === isin), sell = ev.find((e) => e.isin === isin && e.type === "vente");
+          c0 = q0 * ((l0 && (l0.pru || l0.price)) || (sell && sell.t && sell.t.price) || 0);
+        }
+        const nm = (snapQ[isin] || {}).name || (ev.find((e) => e.isin === isin) || {}).name || isin;
+        implied.push({ date: t0, type: "depart", isin, name: nm, qty: q0, cost: r2(c0), implied: true, from: lastSnap.date });
+      }
+      if (implied.length) { ev.push(...implied); sortEv(); }
+    }
     const L = {};
     const lineOf = (isin, name) => (L[isin] = L[isin] || { isin, name: (P.lines[isin] || {}).name || name || isin, qty: 0, cost: 0, realized: 0, invested: 0, proceeds: 0, dividends: 0, fees: 0, feesUnknown: 0, buys: 0, sells: 0, qtyBought: 0, qtySold: 0, first: null, last: null, flows: [], events: [], missing: 0 });
     for (const e of ev) {
@@ -1465,7 +1508,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const mVals = valueOn(mEnds);
     const depCum = mEnds.map((d) => r2(T.hasCash ? deposits.filter((r) => r.date <= d).reduce((s, r) => s + r.amount, 0) + (initCashDate && initCashDate <= d ? initCash : 0) + departs.filter((e) => e.date <= d).reduce((s, e) => s + e.cost, 0) : list.reduce((s, p) => s + p.flows.filter((f) => f.date <= d && f.amount < 0).reduce((a, f) => a - f.amount, 0), 0)));
     const series = mEnds.map((d, i) => ({ date: d, value: mVals[i], invested: depCum[i] }));
-    return { list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
+    return { implied, ost, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
   }
   function setStartPosition(data, isin, account, name, qty, pru) {
     const P = portfolio(data);
@@ -1628,6 +1671,19 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       out.rows.push({ date: dmy(w0), isin: nw.str.match(ISIN_RE)[1], name: nw.str.replace(ISIN_RE, "").trim(), qty: qw ? frNum(qw.str) : null, gross, net, tax: r2(Math.max(0, gross - net)) });
     }
     if (!out.rows.length) out.error = "Aucun coupon lisible dans ce relevé.";
+    return out;
+  }
+  // avis d'opération sur titres (attribution gratuite, division…)
+  function parsePeaOst(pages) {
+    const all = pages.map((pg) => groupLines(pg).map(lineText).join("\n")).join("\n");
+    const out = { kind: "pea_ost", account: "PEA", warnings: [] };
+    const t = all.match(/\b(ATTRIBUTION GRATUITE|DIVISION(?: DU NOMINAL)?|REGROUPEMENT|ECHANGE|FUSION|OFFRE PUBLIQUE[A-Z ]*|CONVERSION|REMBOURSEMENT)\b/);
+    const i = all.match(/Code Valeur\s*:\s*([A-Z]{2}[A-Z0-9]{9}[0-9])/), n = all.match(/\n([^\n]+)\n[^\n]*Code Valeur/);
+    const d = all.match(/\bLe (\d{2}\/\d{2}\/\d{4})/), c = all.match(/comptabilis[ée]e? [àa] votre compte (\d+(?:,\d+)?) titres?/i), h = all.match(/Nombre de titres\s*:\s*(\d+(?:,\d+)?)/i);
+    out.type = t ? t[1] : "OPÉRATION SUR TITRES"; out.isin = i ? i[1] : null; out.name = n ? n[1].trim() : ""; out.date = d ? dmy(d[1]) : null;
+    out.credited = c ? frNum(c[1]) : null; out.held = h ? frNum(h[1]) : null;
+    out.handled = out.type === "ATTRIBUTION GRATUITE" && out.credited > 0;
+    if (!out.isin || !out.date) out.error = "Avis d'opération sur titres illisible.";
     return out;
   }
   // relevé annuel de frais (MiFID II)
@@ -1827,6 +1883,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (kind === "pea_titres") return parsePeaTitres(pages);
     if (kind === "pea_coupons") return parsePeaCoupons(pages);
     if (kind === "pea_frais") return parsePeaFrais(pages);
+    if (kind === "pea_ost") return parsePeaOst(pages);
     if (kind === "pea_cash") return parsePeaCash(pages);
     if (kind === "pea_cash2") return parsePeaCash2(pages);
     if (kind === "boursobank") return parseBoursoCC(pages);
@@ -3163,10 +3220,10 @@ async function importFiles(files) {
   const pfHtml = (() => {
     if (!pf.length) return "";
     const n = (k) => pf.filter((r) => r.kind === k), cnt = (k) => n(k).length, nw = (k) => n(k).filter((r) => r.added).length;
-    const parts = [["bourse", "avis d'opéré"], ["pea_cash", "relevés espèces"], ["pea_titres", "relevés titres"], ["pea_coupons", "relevés de coupons"], ["pea_frais", "relevés annuels de frais"]]
+    const parts = [["bourse", "avis d'opéré"], ["pea_cash", "relevés espèces"], ["pea_titres", "relevés titres"], ["pea_coupons", "relevés de coupons"], ["pea_frais", "relevés annuels de frais"], ["pea_ost", "avis d'opération sur titres"]]
       .filter(([k]) => cnt(k)).map(([k, l]) => `<li><b>${cnt(k)}</b> ${l}${nw(k) < cnt(k) ? ` <span class="muted">(${cnt(k) - nw(k)} déjà importé${cnt(k) - nw(k) > 1 ? "s" : ""})</span>` : ""}</li>`).join("");
-    const ko = n("pea_cash").filter((r) => r.check && !r.check.ok);
-    return `<div class="rep"><div class="t">PEA · ${pf.length} document${pf.length > 1 ? "s" : ""}</div><ul style="margin:4px 0;padding-left:18px">${parts}</ul>${ko.length ? `<div class="neg">✕ ${ko.length} relevé${ko.length > 1 ? "s" : ""} espèces déséquilibré${ko.length > 1 ? "s" : ""} : ${ko.map((r) => esc(r.file)).join(", ")}</div>` : n("pea_cash").length ? `<span class="st ok">✓ Relevés espèces équilibrés au centime</span>` : ""}</div>`;
+    const ko = n("pea_cash").filter((r) => r.check && !r.check.ok), ostKo = n("pea_ost").filter((r) => !r.handled);
+    return `<div class="rep"><div class="t">PEA · ${pf.length} document${pf.length > 1 ? "s" : ""}</div><ul style="margin:4px 0;padding-left:18px">${parts}</ul>${ostKo.length ? `<div class="neg">✕ ${ostKo.length} opération${ostKo.length > 1 ? "s" : ""} sur titres non reconnue${ostKo.length > 1 ? "s" : ""} (${ostKo.map((r) => esc(r.type)).join(", ")})</div>` : ""}${ko.length ? `<div class="neg">✕ ${ko.length} relevé${ko.length > 1 ? "s" : ""} espèces déséquilibré${ko.length > 1 ? "s" : ""} : ${ko.map((r) => esc(r.file)).join(", ")}</div>` : n("pea_cash").length ? `<span class="st ok">✓ Relevés espèces équilibrés au centime</span>` : ""}</div>`;
   })();
   const html = pfHtml + reports.filter((r) => !isPf(r)).map((r) => {
     if (r.error) return `<div class="rep"><div class="t">${esc(r.file)}</div><div class="neg">${esc(r.error)}</div></div>`;
@@ -4395,6 +4452,8 @@ function renderBourse(main) {
         ${c.rows.map((r) => `<div class="r"><span>${esc(r.name)}</span><span class="muted">relevé ${esc(qtyFR(r.expected))} · calculé ${esc(qtyFR(r.computed))}</span>${r.repeat ? `<span class="muted">même écart qu'au relevé précédent</span>` : r.fix ? `<button class="btn small" data-fix="${esc(JSON.stringify({ ...r.fix, isin: r.isin, name: r.name }))}" type="button">Corriger…</button>` : `<span class="muted">${r.computed > r.expected ? "une vente manque (avis ou relevé espèces)" : ""}</span>`}</div>`).join("")}
         ${c.cashOk === false ? `<div class="r"><span>Espèces</span><span class="muted">relevé ${esc(eur(c.cash))} · calculé ${esc(eur(c.cashComputed))}</span><span class="muted">un relevé espèces manque ?</span></div>` : ""}</div>`).join("") : `<p class="muted">Aucun relevé titres importé : ajoute-en au moins un pour vérifier tes quantités.</p>`}
       ${PF.stmChecks.filter((s) => !s.ok || s.hole).map((s) => `<div class="pfchk ko"><div class="h"><b>Relevé espèces ${esc(dFR(s.from))} → ${esc(dFR(s.to))}</b> <span class="st ko">${s.hole ? "relevé manquant juste avant" : s.gap ? "solde de départ différent du relevé précédent" : "ne tombe pas juste"}</span></div></div>`).join("")}
+      ${PF.implied.length ? `<div class="pfchk"><div class="h"><b>Titres détenus avant tes premiers documents</b> <span class="muted">déduits du relevé titres du ${esc(dFR(PF.implied[0].from))}</span></div>${PF.implied.map((e) => `<div class="r"><span>${esc(e.name)}</span><span class="muted">${esc(qtyFR(e.qty))} titre${e.qty > 1 ? "s" : ""} · prix de revient ${esc(eur(e.qty ? e.cost / e.qty : 0))}</span></div>`).join("")}<p class="sub" style="margin:6px 0 0 12px">Importe les documents plus anciens pour retrouver leurs achats ; en attendant, leur prix de revient est celui de BoursoBank.</p></div>` : ""}
+      ${PF.ost.filter((o) => !o.handled).map((o) => `<div class="pfchk ko"><div class="h"><b>Opération sur titres du ${esc(dFR(o.date))}</b> <span class="st ko">non prise en compte</span></div><div class="r"><span>${esc(o.name || o.isin)}</span><span class="muted">${esc(o.type)} : envoie-moi ce document pour qu'Ardoise apprenne à le lire</span></div></div>`).join("")}
       ${(P.adjust || []).length ? `<h3 style="margin:14px 0 6px;font-size:13px">Corrections ajoutées</h3>${P.adjust.map((a) => `<div class="pfchk"><div class="r"><span>${esc(a.name)}</span><span class="muted">${a.kind === "gratuite" ? "actions gratuites" : "position d'avant tes documents"} · ${esc(qtyFR(a.qty))} au ${esc(dFR(a.date))}${a.cost ? " · " + esc(eur(a.cost)) : ""}</span><button class="btn ghost small" data-unadj="${esc(a.id)}" type="button">Retirer</button></div></div>`).join("")}` : ""}
     </section>`;
   $$("[data-price]").forEach((i) => { i.onclick = (e) => e.stopPropagation(); i.onchange = () => { const v = parseFloat(String(i.value).replace(",", ".")), k = i.dataset.price; P.lines[k] = P.lines[k] || { name: k.replace(/^NOM:/, ""), ticker: "", kind: "Action" }; P.lines[k].price = Number.isFinite(v) && v > 0 ? { value: v, date: todayISO(), source: "saisi" } : null; after("Cours enregistré."); }; });
@@ -4409,6 +4468,7 @@ function renderBourse(main) {
 function lineDetail(p) {
   const evs = p.events.slice().reverse();
   const lab = { achat: "Achat", vente: "Vente", div: "Dividende", depart: "Position de départ", gratuite: "Actions gratuites" };
+  const labOf = (e) => (e.implied ? "Détenus avant tes documents" : e.ost ? "Actions gratuites (opération sur titres)" : lab[e.type] || e.type);
   return `<div class="pfd">
     <div class="pfd-k">
       <div><span>Achats</span><b>${p.buys}</b></div><div><span>Investi</span><b>${esc(eur(p.invested))}</b></div><div><span>Récupéré</span><b>${esc(eur(p.proceeds))}</b></div>
@@ -4416,7 +4476,7 @@ function lineDetail(p) {
       <div><span>Multiple</span><b>${mult(p.multiple)}</b></div><div><span>TRI</span><b class="${tone(p.tri)}">${pct(p.tri)}</b></div><div><span>Première opération</span><b>${p.first ? esc(dFR(p.first)) : "–"}</b></div>
     </div>
     <table class="ftab pfev"><thead><tr><th>Date</th><th>Opération</th><th>Quantité</th><th>Cours</th><th>Frais</th><th>Montant</th><th>Plus-value</th></tr></thead><tbody>
-    ${evs.map((e) => `<tr><td>${esc(dFR(e.date))}</td><td>${lab[e.type] || e.type}${e.t && e.t.src === "espèces" ? ` <span class="muted">(relevé espèces)</span>` : ""}</td><td>${e.qty != null ? esc(qtyFR(e.qty)) : "–"}</td><td>${e.t && e.t.price ? esc(eur(e.t.price)) : "–"}</td><td>${e.fees != null ? esc(eur(e.fees)) : "–"}</td><td>${esc(eur(e.net != null ? e.net : e.cost || 0))}</td><td class="${tone(e.realized)}">${e.realized != null ? esc(signed(e.realized)) : ""}</td></tr>`).join("")}
+    ${evs.map((e) => `<tr><td>${esc(dFR(e.date))}</td><td>${labOf(e)}${e.t && e.t.src === "espèces" ? ` <span class="muted">(relevé espèces)</span>` : ""}</td><td>${e.qty != null ? esc(qtyFR(e.qty)) : "–"}</td><td>${e.t && e.t.price ? esc(eur(e.t.price)) : "–"}</td><td>${e.fees != null ? esc(eur(e.fees)) : "–"}</td><td>${esc(eur(e.net != null ? e.net : e.cost || 0))}</td><td class="${tone(e.realized)}">${e.realized != null ? esc(signed(e.realized)) : ""}</td></tr>`).join("")}
     </tbody></table></div>`;
 }
 function fixDialog(f) {

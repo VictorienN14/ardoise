@@ -282,6 +282,7 @@
     if (/OPERATION DE BOURSE/i.test(t) && /(boursobank|boursorama)/i.test(t)) return "bourse";
     if (/(boursobank|boursorama)/i.test(t)) {
       if (/RELEVE COMPTE TITRES/i.test(t)) return "pea_titres";
+      if (/AVIS D.OPERATION SUR TITRES/i.test(t)) return "pea_ost";
       if (/COUPONS REMBOURSEMENTS/i.test(t)) return "pea_coupons";
       if (/RELEV[ÉE] ANNUEL DE FRAIS/i.test(t)) return "pea_frais";
       if (/RELEVE COMPTE ESPECES/i.test(t)) return "pea_cash";
@@ -565,6 +566,11 @@
       }
       P.coupons.sort((a, b) => (a.date < b.date ? -1 : 1));
       rep.total = r2(p.rows.reduce((s, r) => s + r.net, 0));
+    } else if (p.kind === "pea_ost") {
+      P.ost = P.ost || [];
+      if (P.ost.some((o) => o.date === p.date && o.isin === p.isin && o.type === p.type)) rep.dup = 1;
+      else { P.ost.push({ date: p.date, isin: p.isin, name: p.name, type: p.type, credited: p.credited, held: p.held, handled: p.handled, file: fileName }); rep.added = 1; }
+      rep.type = p.type; rep.handled = p.handled;
     } else if (p.kind === "pea_frais") {
       if (P.feesYear[p.year]) rep.dup = 1; else rep.added = 1;
       P.feesYear[p.year] = { negociation: p.negociation, taxes: p.taxes, produits: p.produits, total: p.total, courtageActions: p.courtageActions, courtageETF: p.courtageETF, file: fileName };
@@ -594,7 +600,7 @@
     for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2, v = npv(mid); if (Math.abs(v) < 1e-7) return mid; if (v * vlo > 0) { lo = mid; vlo = v; } else hi = mid; }
     return (lo + hi) / 2;
   }
-  const nameKey = (s) => norm(String(s || "")).toUpperCase().replace(/[^A-Z0-9]+/g, " ").replace(/\b(PF\d+|PROM|NOM|NOMINATIF|ACT|ACTION|SA|SE)\b/g, " ").replace(/\s+/g, " ").trim();
+  const nameKey = (s) => norm(String(s || "")).toUpperCase().replace(/[^A-Z0-9]+/g, " ").replace(/\b(PF\d+|PROM|NOM|NOMINATIF|ACT|ACTION|SA|SE|PRIME|PRIMES|FIDEL|FIDELITE|\d{4})\b/g, " ").replace(/\s+/g, " ").trim();
   const nameKey2 = (s) => nameKey(s).split(" ").slice(0, 2).join(" ");
 
   // Positions, prix de revient (frais inclus), plus-values, dividendes, frais, rendement, multiple et TRI
@@ -608,6 +614,7 @@
     for (const c of coupons) learn(c.name, c.isin);
     for (const o of P.orders) learn(o.name, o.isin);
     for (const a of adjust) learn(a.name, a.isin);
+    const ost = P.ost || [];
     for (const s of P.start || []) learn(s.name, s.isin);
     const isinOf = (name) => byName[nameKey(name)] || byName2[nameKey2(name)] || null;
     // 2. ordres : avis d'opéré, complétés par les achats/ventes du relevé espèces sans avis
@@ -625,6 +632,7 @@
     const traded = new Set(trades.map((t) => t.isin));
     const k2isin = {}; for (const t of trades) { const k = nameKey2(t.cashName || t.name); if (k && !k2isin[k]) k2isin[k] = t.isin; }
     for (const s of snaps) for (const l of s.lines) if (!traded.has(l.isin) && !alias[l.isin]) { const k = nameKey2(l.name); if (k2isin[k] && k2isin[k] !== l.isin) alias[l.isin] = k2isin[k]; }
+    for (const o of ost) if (o.isin && !traded.has(o.isin) && !alias[o.isin]) { const k = nameKey2(o.name); if (k2isin[k] && k2isin[k] !== o.isin) alias[o.isin] = k2isin[k]; }
     for (const c of coupons) if (!traded.has(c.isin) && !alias[c.isin]) { const k = nameKey2(c.name); if (k2isin[k] && k2isin[k] !== c.isin) alias[c.isin] = k2isin[k]; }
     const canon = (isin) => alias[isin] || isin;
     for (const t of trades) t.isin = canon(t.isin);
@@ -651,8 +659,43 @@
     for (const a of adjust) ev.push({ date: a.date, type: a.kind === "gratuite" ? "gratuite" : "depart", isin: canon(a.isin), name: a.name, qty: a.qty, cost: a.cost, adj: a.id });
     for (const t of trades) ev.push({ date: t.date, type: t.side, isin: t.isin, name: t.name, qty: t.qty, net: t.net, fees: t.fees, t });
     for (const d of divs) ev.push({ date: d.date, type: "div", isin: d.isin, name: d.name, net: d.net, d });
+    for (const o of ost) if (o.handled) ev.push({ date: o.date, type: "gratuite", isin: canon(o.isin), name: o.name, qty: o.credited, cost: 0, ost: true });
     const ord = { depart: 0, gratuite: 1, achat: 2, vente: 3, div: 4 };
-    ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ord[a.type] - ord[b.type]));
+    const sortEv = () => ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ord[a.type] - ord[b.type]));
+    sortEv();
+    // 5b. le dernier relevé titres fait foi : les titres qu'aucun document n'explique étaient détenus avant le premier document.
+    // Leur coût est choisi pour retrouver exactement le prix de revient imprimé sur ce relevé.
+    const lastSnap = snaps.length ? snaps[snaps.length - 1] : null, implied = [];
+    if (lastSnap) {
+      const d0 = [...ev.map((e) => e.date), ...(P.cashStm || []).map((x) => x.from)].filter(Boolean).sort()[0] || lastSnap.date;
+      const t0 = isoAdd(d0 < lastSnap.date ? d0 : lastSnap.date, -1);
+      const sim = (isin, C0, Q0) => {
+        let q = Q0, c = C0;
+        for (const e of ev) {
+          if (e.date > lastSnap.date) break; if (e.isin !== isin) continue;
+          if (e.type === "achat") { q += e.qty; c += e.net; } else if (e.type === "depart") { q += e.qty; c += e.cost; } else if (e.type === "gratuite") q += e.qty;
+          else if (e.type === "vente") { if (q > 1e-9) c -= (c / q) * Math.min(e.qty, q); q -= e.qty; }
+        }
+        return { q, c };
+      };
+      const snapQ = {};
+      for (const l of lastSnap.lines) { const k = canon(l.isin); snapQ[k] = snapQ[k] || { qty: 0, pru: l.pru || l.price, name: l.name }; snapQ[k].qty += l.qty; }
+      const keys = new Set([...Object.keys(snapQ), ...ev.filter((e) => e.date <= lastSnap.date && e.type !== "div").map((e) => e.isin)]);
+      for (const isin of keys) {
+        const target = snapQ[isin] ? snapQ[isin].qty : 0, q0 = Math.round((target - sim(isin, 0, 0).q) * 1e6) / 1e6;
+        if (q0 <= 1e-6) continue; // en trop : une vente manque, le contrôle le signale
+        let c0 = null;
+        if (target > 0 && snapQ[isin].pru) { const b = sim(isin, 0, q0).c, a = sim(isin, 1, q0).c - b; if (a > 1e-9) c0 = (snapQ[isin].pru * target - b) / a; }
+        if (c0 != null && c0 < 0 && c0 > -0.01 * target * snapQ[isin].pru) c0 = 0; // arrondi du prix de revient imprimé
+        if (c0 == null || c0 < 0) {
+          const s0 = snaps.find((x) => x.lines.some((l) => canon(l.isin) === isin)), l0 = s0 && s0.lines.find((l) => canon(l.isin) === isin), sell = ev.find((e) => e.isin === isin && e.type === "vente");
+          c0 = q0 * ((l0 && (l0.pru || l0.price)) || (sell && sell.t && sell.t.price) || 0);
+        }
+        const nm = (snapQ[isin] || {}).name || (ev.find((e) => e.isin === isin) || {}).name || isin;
+        implied.push({ date: t0, type: "depart", isin, name: nm, qty: q0, cost: r2(c0), implied: true, from: lastSnap.date });
+      }
+      if (implied.length) { ev.push(...implied); sortEv(); }
+    }
     const L = {};
     const lineOf = (isin, name) => (L[isin] = L[isin] || { isin, name: (P.lines[isin] || {}).name || name || isin, qty: 0, cost: 0, realized: 0, invested: 0, proceeds: 0, dividends: 0, fees: 0, feesUnknown: 0, buys: 0, sells: 0, qtyBought: 0, qtySold: 0, first: null, last: null, flows: [], events: [], missing: 0 });
     for (const e of ev) {
@@ -780,7 +823,7 @@
     const mVals = valueOn(mEnds);
     const depCum = mEnds.map((d) => r2(T.hasCash ? deposits.filter((r) => r.date <= d).reduce((s, r) => s + r.amount, 0) + (initCashDate && initCashDate <= d ? initCash : 0) + departs.filter((e) => e.date <= d).reduce((s, e) => s + e.cost, 0) : list.reduce((s, p) => s + p.flows.filter((f) => f.date <= d && f.amount < 0).reduce((a, f) => a - f.amount, 0), 0)));
     const series = mEnds.map((d, i) => ({ date: d, value: mVals[i], invested: depCum[i] }));
-    return { list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
+    return { implied, ost, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
   }
   function setStartPosition(data, isin, account, name, qty, pru) {
     const P = portfolio(data);
@@ -943,6 +986,19 @@
       out.rows.push({ date: dmy(w0), isin: nw.str.match(ISIN_RE)[1], name: nw.str.replace(ISIN_RE, "").trim(), qty: qw ? frNum(qw.str) : null, gross, net, tax: r2(Math.max(0, gross - net)) });
     }
     if (!out.rows.length) out.error = "Aucun coupon lisible dans ce relevé.";
+    return out;
+  }
+  // avis d'opération sur titres (attribution gratuite, division…)
+  function parsePeaOst(pages) {
+    const all = pages.map((pg) => groupLines(pg).map(lineText).join("\n")).join("\n");
+    const out = { kind: "pea_ost", account: "PEA", warnings: [] };
+    const t = all.match(/\b(ATTRIBUTION GRATUITE|DIVISION(?: DU NOMINAL)?|REGROUPEMENT|ECHANGE|FUSION|OFFRE PUBLIQUE[A-Z ]*|CONVERSION|REMBOURSEMENT)\b/);
+    const i = all.match(/Code Valeur\s*:\s*([A-Z]{2}[A-Z0-9]{9}[0-9])/), n = all.match(/\n([^\n]+)\n[^\n]*Code Valeur/);
+    const d = all.match(/\bLe (\d{2}\/\d{2}\/\d{4})/), c = all.match(/comptabilis[ée]e? [àa] votre compte (\d+(?:,\d+)?) titres?/i), h = all.match(/Nombre de titres\s*:\s*(\d+(?:,\d+)?)/i);
+    out.type = t ? t[1] : "OPÉRATION SUR TITRES"; out.isin = i ? i[1] : null; out.name = n ? n[1].trim() : ""; out.date = d ? dmy(d[1]) : null;
+    out.credited = c ? frNum(c[1]) : null; out.held = h ? frNum(h[1]) : null;
+    out.handled = out.type === "ATTRIBUTION GRATUITE" && out.credited > 0;
+    if (!out.isin || !out.date) out.error = "Avis d'opération sur titres illisible.";
     return out;
   }
   // relevé annuel de frais (MiFID II)
@@ -1142,6 +1198,7 @@
     if (kind === "pea_titres") return parsePeaTitres(pages);
     if (kind === "pea_coupons") return parsePeaCoupons(pages);
     if (kind === "pea_frais") return parsePeaFrais(pages);
+    if (kind === "pea_ost") return parsePeaOst(pages);
     if (kind === "pea_cash") return parsePeaCash(pages);
     if (kind === "pea_cash2") return parsePeaCash2(pages);
     if (kind === "boursobank") return parseBoursoCC(pages);
