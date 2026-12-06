@@ -361,6 +361,11 @@ tr.mark td{padding:6px 10px;background:var(--good-soft);color:var(--good);font-s
 .ledger.six{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ledger.six>div:nth-child(4){border-left:0}.ledger.six>div:nth-child(n+4){border-top:1px solid var(--line2)}
 @media (max-width:760px){.ledger.six{grid-template-columns:1fr 1fr}.ledger.six>div:nth-child(4){border-left:1px solid var(--line2)}.ledger.six>div:nth-child(odd){border-left:0}.ledger.six>div:nth-child(n+3){border-top:1px solid var(--line2)}}
+.pfav img{width:100%;height:100%;object-fit:contain;border-radius:inherit;background:#fff}
+.sectpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+@media (max-width:520px){.sectpick{grid-template-columns:1fr 1fr}.sectb{font-size:12px;padding:5px 6px;gap:6px}.sectb .av{width:24px;height:24px}}
+.sectb{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:6px 8px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;text-align:left}
+.sectb.on{border-color:var(--fc);box-shadow:0 0 0 2px color-mix(in srgb,var(--fc) 35%,transparent)}
 .pfrow{cursor:pointer}.pfrow:hover td,.pfrow.on td{background:var(--panel2)}
 .pfrow .sub{font-size:11.5px;color:var(--ink3)}
 .pfdet>td{background:var(--panel2);padding:12px 14px!important;text-align:left!important;white-space:normal!important}
@@ -1207,6 +1212,45 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     // ETF éligibles PEA et ETF monde courants
     FR0011871128: "PSP5.PA", FR0011550193: "ETZ.PA", FR0011869353: "PE500.PA", LU1681043599: "CW8.PA", IE00B4L5Y983: "IWDA.AS", FR0013412020: "PAEEM.PA",
   };
+  // secteurs (couleur, icône) et site des principales sociétés cotées à Paris, pour la couleur et le logo d'une ligne
+  const SECTORS = {
+    energie: { label: "Énergie", color: "--c2", icon: "fuel" },
+    industrie: { label: "Industrie & transport", color: "--c0", icon: "tool" },
+    conso: { label: "Luxe & consommation", color: "--c5", icon: "shirt" },
+    sante: { label: "Santé", color: "--c3", icon: "heart" },
+    finance: { label: "Finance & assurance", color: "--c1", icon: "bank" },
+    tech: { label: "Technologie & médias", color: "--c7", icon: "phone" },
+    materiaux: { label: "Matériaux & chimie", color: "--c8", icon: "leaf" },
+    utilities: { label: "Services aux collectivités", color: "--c6", icon: "bolt" },
+    immo: { label: "Immobilier & construction", color: "--c4", icon: "home" },
+    etf: { label: "ETF / diversifié", color: "--c9", icon: "piggy" },
+  };
+  const KNOWN_COMPANIES = {
+    FR0000120073: ["materiaux", "airliquide.com"], NL0000235190: ["industrie", "airbus.com"], FR0010220475: ["industrie", "alstom.com"], LU1598757687: ["materiaux", "arcelormittal.com"],
+    FR0000120628: ["finance", "axa.com"], FR0000131104: ["finance", "bnpparibas.com"], FR0000120503: ["immo", "bouygues.com"], FR0006174348: ["industrie", "bureauveritas.com"],
+    FR0000125338: ["tech", "capgemini.com"], FR0000120172: ["conso", "carrefour.com"], FR0000045072: ["finance", "credit-agricole.com"], FR0000120644: ["conso", "danone.com"],
+    FR0014003TT8: ["tech", "3ds.com"], FR0010908533: ["finance", "edenred.com"], FR0010208488: ["utilities", "engie.com"], FR0000121667: ["sante", "essilorluxottica.com"],
+    NL0006294274: ["finance", "euronext.com"], FR0000052292: ["conso", "hermes.com"], FR0000121485: ["conso", "kering.com"], FR0010307819: ["industrie", "legrand.com"],
+    FR0000120321: ["conso", "loreal.com"], FR0000121014: ["conso", "lvmh.com"], FR0000121261: ["industrie", "michelin.com"], FR0000133308: ["tech", "orange.com"],
+    FR0000120693: ["conso", "pernod-ricard.com"], FR0000130577: ["tech", "publicisgroupe.com"], FR0000131906: ["conso", "renaultgroup.com"], FR0000073272: ["industrie", "safran-group.com"],
+    FR0000125007: ["immo", "saint-gobain.com"], FR0000120578: ["sante", "sanofi.com"], FR0000121972: ["industrie", "se.com"], FR0000130809: ["finance", "societegenerale.com"],
+    NL00150001Q9: ["conso", "stellantis.com"], NL0000226223: ["tech", "st.com"], FR0000051807: ["tech", "teleperformance.com"], FR0000121329: ["industrie", "thalesgroup.com"],
+    FR0000120271: ["energie", "totalenergies.com"], FR0013326246: ["immo", "urw.com"], FR0000124141: ["utilities", "veolia.com"], FR0000125486: ["immo", "vinci.com"],
+    FR0000031122: ["industrie", "airfranceklm.com"], FR001400J770: ["industrie", "airfranceklm.com"], FR0013269123: ["energie", "rubis.fr"], FR0000127771: ["tech", "vivendi.com"],
+    FR0013280286: ["sante", "biomerieux.com"], FR0000121220: ["conso", "sodexo.com"], FR0010040865: ["immo", "gecina.fr"], FR0000054470: ["tech", "ubisoft.com"],
+    FR0011981968: ["tech", "worldline.com"], FR0013451333: ["conso", "groupefdj.com"], FR0000130452: ["immo", "eiffage.com"], FR0000039299: ["industrie", "bollore.com"],
+    FR0000073298: ["tech", "ipsos.com"], FR0010411983: ["finance", "scor.com"], FR0000051732: ["tech", "atos.net"], FR0010451203: ["industrie", "rexel.com"],
+    FR0013154002: ["sante", "sartorius.com"], FR0000120404: ["conso", "group.accor.com"], FR0012435121: ["industrie", "elis.com"], FR0000064578: ["immo", "covivio.eu"],
+    FR0004125920: ["finance", "amundi.com"], FR0000130650: ["industrie", "dassault-aviation.com"], FR0000121147: ["conso", "forvia.com"], NL0014559478: ["energie", "technipenergies.com"],
+  };
+  const ETF_ISSUERS = [[/AMUNDI|\bAM\.|LYXOR/i, "amundi.com"], [/ISHARES|\bISHS?\b/i, "ishares.com"], [/BNP ?PARIBAS EASY|BNPETF|BNPP/i, "bnpparibas-am.com"], [/XTRACKERS/i, "dws.com"], [/SPDR/i, "ssga.com"], [/VANGUARD/i, "vanguard.com"], [/HSBC/i, "hsbc.com"]];
+  function lineLook(isin, line, name) {
+    const k = KNOWN_COMPANIES[isin] || [], nm = (line && line.name) || name || "";
+    const etf = (line && line.kind === "ETF") || /ETF|UCITS|TRACKER/i.test(nm);
+    const sector = (line && line.sector) || k[0] || (etf ? "etf" : null);
+    const issuer = etf ? (ETF_ISSUERS.find(([re]) => re.test(nm)) || [])[1] : null;
+    return { sector, domain: (line && line.domain) || k[1] || issuer || null };
+  }
   function portfolio(data) {
     if (!data.portfolio) data.portfolio = { orders: [], start: [], lines: {} };
     return data.portfolio;
@@ -1485,7 +1529,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const gain = latent == null ? null : r2(l.realized + latent + l.dividends);
       const flows = l.flows.slice(); if (open && value != null) flows.push({ date: px.date > today ? px.date : today, amount: value });
       return {
-        ...l, line, account: "PEA", qty, open, cost: r2(open ? l.cost : 0), pru: open ? l.cost / qty : null, realized: r2(l.realized), dividends: r2(l.dividends), fees: r2(l.fees), invested: r2(l.invested), proceeds: r2(l.proceeds),
+        ...l, line, account: "PEA", qty, open, ...lineLook(l.isin, P.lines[l.isin] || line, l.name), cost: r2(open ? l.cost : 0), pru: open ? l.cost / qty : null, realized: r2(l.realized), dividends: r2(l.dividends), fees: r2(l.fees), invested: r2(l.invested), proceeds: r2(l.proceeds),
         price: px ? px.value : null, priceDate: px ? px.date : null, priceSrc: px ? px.src : null, value, latent, gain,
         ret: gain != null && l.invested > 0 ? gain / l.invested : null, multiple: l.invested > 0 && value != null ? (l.proceeds + l.dividends + (value || 0)) / l.invested : null,
         tri: value == null ? null : xirr(flows),
@@ -2664,7 +2708,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
   const api = {
     changeStart, assetUsed, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, ASSET_KINDS_USER,
-    portfolio, importOrder, importPea, addAdjust, delAdjust, xirr, computePortfolio, setStartPosition, KNOWN_TICKERS,
+    SECTORS, lineLook, portfolio, importOrder, importPea, addAdjust, delAdjust, xirr, computePortfolio, setStartPosition, KNOWN_TICKERS,
     TYPES, TYPE_LABEL, BANKS, BANK_SHORT, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,
     DEFAULT_FAMILIES, DEFAULT_CATEGORIES, cats, fams, famOf, famInfo, catInfo, knownCat,
     addCategory, renameCategory, mergeCategory, moveCategory, addFamily, renameFamily, deleteFamily, migrate,
@@ -3810,19 +3854,21 @@ function famTable() {
     ${famsD.map((f) => `<tr data-famrow="${esc(f.name)}" style="cursor:pointer"><td><span class="opcell"><span class="famdot" style="background:var(--c${f.slot})"></span>${esc(f.name)}</span></td>${ms.map((m, i) => { const all = C.months.indexOf(m); return cell(m.fams[f.name] || 0, all > 0 ? C.months[all - 1].fams[f.name] || 0 : null, old(i)); }).join("")}<td class="muted">${esc(eur0(avg(f.name)))}</td></tr>`).join("")}
     <tr class="t"><td>Total</td>${ms.map((m, i) => `<td${old(i)}>${esc(eur0(m.dep))}</td>`).join("")}<td>${esc(eur0(C.months.reduce((s, m) => s + m.dep, 0) / C.months.length))}</td></tr></tbody></table>`;
 }
-function drawDonut(list, total) {
-  const box = $("#donut"); if (!box) return;
+function drawDonut(list, total, o) {
+  // o : anneau réutilisable (dépenses par famille par défaut, secteurs en Bourse)
+  o = { box: "#donut", list: ".famlist", color: famColor, word: "dépensés", aria: "Répartition des dépenses par famille", pick: (f) => toOps({ fam: f }), seen: "donutSeen", ...(o || {}) };
+  const box = $(o.box); if (!box) return;
   const S = 170, R = 78, r = 52, cx = S / 2, cy = S / 2;
-  const svg = svgEl("svg", { viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": "Répartition des dépenses par famille", class: "donut" + (ui.donutSeen ? "" : " intro"), tabindex: 0 }, box);
-  if (!ui.donutSeen) setTimeout(() => svg.classList.remove("intro"), 1000);
-  ui.donutSeen = true;
+  const svg = svgEl("svg", { viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": o.aria, class: "donut" + (ui[o.seen] ? "" : " intro"), tabindex: 0 }, box);
+  if (!ui[o.seen]) setTimeout(() => svg.classList.remove("intro"), 1000);
+  ui[o.seen] = true;
   const p = (rad, ang) => [cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)];
   const segs = []; let a0 = -Math.PI / 2;
   for (const [f, v] of list) {
     const a1 = a0 + (v / total) * Math.PI * 2, large = a1 - a0 > Math.PI ? 1 : 0, mid = (a0 + a1) / 2;
     const [x0, y0] = p(R, a0), [x1, y1] = p(R, a1), [x2, y2] = p(r, a1), [x3, y3] = p(r, a0);
     const g = svgEl("g", { class: "dseg" }, svg);
-    svgEl("path", { d: list.length === 1 ? `M${cx - R} ${cy}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0zM${cx - r} ${cy}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z` : `M${x0} ${y0}A${R} ${R} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${large} 0 ${x3} ${y3}Z`, fill: famColor(f), stroke: "var(--panel)", "stroke-width": 2, "fill-rule": "evenodd" }, g);
+    svgEl("path", { d: list.length === 1 ? `M${cx - R} ${cy}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0zM${cx - r} ${cy}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z` : `M${x0} ${y0}A${R} ${R} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${large} 0 ${x3} ${y3}Z`, fill: o.color(f), stroke: "var(--panel)", "stroke-width": 2, "fill-rule": "evenodd" }, g);
     segs.push({ f, v, a0, a1, mid, g });
     a0 = a1;
   }
@@ -3830,18 +3876,18 @@ function drawDonut(list, total) {
   const t0 = svgEl("text", { x: cx, y: cy - 20, "text-anchor": "middle", class: "dc-n" }, svg);
   const t1 = svgEl("text", { x: cx, y: cy + 2, "text-anchor": "middle", class: "dc-v" }, svg);
   const t2 = svgEl("text", { x: cx, y: cy + 19, "text-anchor": "middle", class: "dc-s" }, svg);
-  const rows = $$(".famlist .fam-i");
+  const rows = $$(o.list + " .fam-i");
   let cur = -1, anim = 0;
   const count = (to) => { cancelAnimationFrame(anim); const from = parseFloat(t1.dataset.v || to) || 0, t0s = performance.now(); const step = (t) => { const k = Math.min(1, (t - t0s) / 220), e = 1 - Math.pow(1 - k, 3); t1.textContent = eur0(from + (to - from) * e); if (k < 1) anim = requestAnimationFrame(step); else t1.dataset.v = to; }; anim = requestAnimationFrame(step); };
   const show = (i) => {
     if (i === cur) return; cur = i;
     segs.forEach((s, k) => { const on = k === i, d = on ? 7 : 0; s.g.style.transform = `translate(${Math.cos(s.mid) * d}px, ${Math.sin(s.mid) * d}px)`; s.g.classList.toggle("dim", i >= 0 && !on); });
     rows.forEach((row, k) => row.classList.toggle("on", k === i));
-    if (i < 0) { t0.textContent = ""; count(total); t2.textContent = "dépensés"; return; }
+    if (i < 0) { t0.textContent = ""; count(total); t2.textContent = o.word; return; }
     const s = segs[i]; t0.textContent = s.f.length > 18 ? s.f.slice(0, 17) + "…" : s.f; count(s.v); t2.textContent = Math.round((s.v / total) * 100) + " % · voir ›";
     buzz();
   };
-  t1.textContent = eur0(total); t1.dataset.v = total; t2.textContent = "dépensés";
+  t1.textContent = eur0(total); t1.dataset.v = total; t2.textContent = o.word;
   // l'angle du doigt autour du centre désigne la famille : on peut tourner autour du cercle
   const at = (e) => {
     const b = svg.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * S - cx, y = ((e.clientY - b.top) / b.height) * S - cy;
@@ -3857,8 +3903,8 @@ function drawDonut(list, total) {
   });
   svg.addEventListener("pointerup", (e) => {
     const k = at(e);
-    if (down && !down.moved && k === "center" && cur >= 0) toOps({ fam: segs[cur].f });
-    else if (down && !down.moved && e.pointerType === "mouse" && k !== "center" && k === cur) toOps({ fam: segs[cur].f });
+    if (down && !down.moved && k === "center" && cur >= 0) o.pick(segs[cur].f);
+    else if (down && !down.moved && e.pointerType === "mouse" && k !== "center" && k === cur) o.pick(segs[cur].f);
     down = null;
   });
   svg.addEventListener("pointercancel", () => (down = null));
@@ -3866,11 +3912,11 @@ function drawDonut(list, total) {
   svg.addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); show((cur + 1) % segs.length); }
     else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); show((cur - 1 + segs.length) % segs.length); }
-    else if (e.key === "Enter" && cur >= 0) toOps({ fam: segs[cur].f });
+    else if (e.key === "Enter" && cur >= 0) o.pick(segs[cur].f);
     else if (e.key === "Escape") show(-1);
   });
   rows.forEach((row, k) => row.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") show(k); }));
-  const fl = $(".famlist"); if (fl) fl.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") show(-1); });
+  const fl = $(o.list); if (fl) fl.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") show(-1); });
 }
 function drawFamBars() {
   const box = $("#famBars"); if (!box) return; box.innerHTML = "";
@@ -4481,6 +4527,31 @@ const tone = (v) => (v == null ? "" : v >= 0 ? "pos" : "neg");
 const heldDays = (p) => (p.first ? Math.round((Date.parse((p.open ? todayISO() : p.last) + "T12:00:00Z") - Date.parse(p.first + "T12:00:00Z")) / 864e5) : null);
 const triTxt = (p) => { const n = heldDays(p); if (n != null && n < 30 && p.ret != null) return `${pct(p.ret)}<div class="sub">en ${n || 1} jour${n > 1 ? "s" : ""}</div>`; return pct(p.tri); };
 const triTone = (p) => { const n = heldDays(p); return tone(n != null && n < 30 ? p.ret : p.tri); };
+/* secteur et logo d'une ligne */
+const SECT_CASH = "Espèces";
+const sectOf = (p) => E.SECTORS[p.sector] || { label: "Secteur à choisir", color: "--ink3", icon: "tag" };
+function pfAvatar(p) {
+  const S = sectOf(p), logos = data.settings.pfLogos !== false;
+  const inner = logos && p.domain ? `<img src="https://icons.duckduckgo.com/ip3/${esc(p.domain)}.ico" alt="" loading="lazy" onerror="this.replaceWith(document.createRange().createContextualFragment(this.dataset.f))" data-f='${ic(S.icon).replace(/'/g, "&#39;")}'>` : ic(S.icon);
+  return `<button class="av sm avbtn pfav" type="button" data-sect="${esc(p.isin)}" style="--fc:var(${S.color})" title="${esc(S.label)} · changer le secteur ou le logo">${inner}</button>`;
+}
+function sectorDialog(isin) {
+  const P = E.portfolio(data), PF = E.computePortfolio(data), p = PF.list.find((x) => x.isin === isin); if (!p) return;
+  const L = (P.lines[isin] = P.lines[isin] || { name: p.name, ticker: "", kind: p.line.kind || "Action" });
+  let cur = p.sector;
+  dialog(p.name, `<div class="eyebrow" style="margin-bottom:6px">Secteur</div>
+    <div class="sectpick">${Object.entries(E.SECTORS).map(([k, S]) => `<button type="button" class="sectb${k === cur ? " on" : ""}" data-k="${k}" style="--fc:var(${S.color})"><span class="av sm">${ic(S.icon)}</span>${esc(S.label)}</button>`).join("")}</div>
+    <label class="field" style="margin-top:12px">Site de la société, pour le logo<input id="sDom" value="${esc(L.domain || p.domain || "")}" placeholder="ex. airliquide.com" autocomplete="off"></label>
+    <label class="switch" style="margin-top:10px"><input type="checkbox" id="sLogos"${data.settings.pfLogos !== false ? " checked" : ""}> <span>Logos des sociétés <span class="muted">(DuckDuckGo)</span></span></label>`,
+  [{ label: "Annuler" }, { label: "Enregistrer", primary: true, fn: () => {
+    if (cur) L.sector = cur;
+    const dom = $("#sDom").value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+    if (dom && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(dom)) { toast("Site incorrect (ex. airliquide.com)."); return true; }
+    L.domain = dom || null; data.settings.pfLogos = $("#sLogos").checked;
+    after("Ligne mise à jour.");
+  } }]);
+  $$(".sectb").forEach((b) => (b.onclick = () => { cur = b.dataset.k; $$(".sectb").forEach((x) => x.classList.toggle("on", x === b)); }));
+}
 function lineLinks(p) {
   if (/^NOM:/.test(p.isin)) return "";
   const nm = encodeURIComponent(p.line.name || p.name);
@@ -4501,6 +4572,16 @@ function renderBourse(main) {
   for (const c of PF.checks) for (const r of c.rows) { const k = r.isin + "|" + (r.expected - r.computed); r.repeat = seenFix.has(k); seenFix.add(k); }
   const orphanN = PF.orphans.length;
   const ko = PF.checks.filter((c) => !c.ok && c.rows.some((r) => !r.repeat) || c.cashOk === false), stmKo = PF.stmChecks.filter((s) => !s.ok || s.hole);
+  // répartition par secteur des lignes ouvertes (au dernier cours connu), plus les espèces
+  const bySect = {};
+  for (const p of PF.open) if (p.value > 0) { const k = sectOf(p).label; bySect[k] = (bySect[k] || 0) + p.value; }
+  const sectList = Object.entries(bySect).sort((a, b) => b[1] - a[1]);
+  if (T.cash > 0.5) sectList.push([SECT_CASH, T.cash]);
+  const sectSum = sectList.reduce((a, [, v]) => a + v, 0);
+  const sectColor = (lab) => (lab === SECT_CASH ? "var(--ink3)" : `var(${(Object.values(E.SECTORS).find((S) => S.label === lab) || { color: "--ink3" }).color})`);
+  const sectIcon = (lab) => (lab === SECT_CASH ? "piggy" : (Object.values(E.SECTORS).find((S) => S.label === lab) || { icon: "tag" }).icon);
+  if (ui.pfSector && !bySect[ui.pfSector]) ui.pfSector = null;
+  const openShown = ui.pfSector ? PF.open.filter((p) => sectOf(p).label === ui.pfSector) : PF.open;
   const asOf = T.cashDate || PF.list.map((p) => p.priceDate).filter(Boolean).sort().pop();
   const years = PF.byYear;
   main.innerHTML = `
@@ -4514,15 +4595,17 @@ function renderBourse(main) {
       <div><div class="k">Dividendes perçus</div><div class="v num">${esc(eur0(T.dividends))}</div><div class="s">nets, depuis le début</div></div>
       <div><div class="k">Frais payés</div><div class="v num">${esc(eur0(T.fees))}</div><div class="s">courtage et taxes${T.accountFees ? ", frais du compte" : ""}${T.productFees ? ` · + ${esc(eur0(T.productFees))} de frais d'ETF` : ""}</div></div>
     </section>
+    ${sectList.length ? `<section class="panel pad" style="margin-top:14px"><div class="chart-head"><div><div class="ttl"><h2>Répartition par secteur</h2>${IBTN}</div><div class="sub">Lignes au dernier cours connu, et espèces</div><div class="sub infotxt" hidden>Glisse le doigt autour de l'anneau pour lire chaque secteur ; touche un secteur pour n'afficher que ses lignes. Le secteur d'une ligne se change en touchant son icône.</div></div></div>
+      <div class="donut-wrap"><div class="chart" id="pfDonut"></div><div class="famlist" id="pfSect">${sectList.map(([f, v]) => `<div class="fam-i${ui.pfSector === f ? " on" : ""}" data-sectf="${esc(f)}" role="button" tabindex="0"><span class="av sm" style="--fc:${sectColor(f)}">${ic(sectIcon(f))}</span><span>${esc(f)}</span><span class="v">${esc(eur0(v))}</span><span class="p">${Math.round((v / sectSum) * 100)} %</span></div>`).join("")}</div></div></section>` : ""}
     ${PF.series.length > 1 ? `<section class="panel pad" style="margin-top:14px"><div class="chart-head"><div><div class="ttl"><h2>Valeur et sommes investies</h2>${IBTN}</div><div class="sub">Fin de chaque mois${asOf ? " · dernier point au " + esc(dFR(asOf)) : ""}</div><div class="sub infotxt" hidden>La valeur compte chaque ligne au dernier cours connu à cette date (avis d'opéré, relevé titres ou cours saisi) plus les espèces. L'écart entre les deux courbes, c'est ton gain.</div></div>
       <div class="legend"><span><i style="background:var(--c1)"></i>Valeur du PEA</span><span><i class="dash"></i>Investi</span></div></div>
       <div class="chart" id="pfChart" style="height:240px"></div></section>` : ""}
     <section class="panel pad" style="margin-top:14px">
-      <div class="chart-head"><div><div class="ttl"><h2>Lignes en portefeuille</h2>${IBTN}</div><div class="sub">Touche une ligne pour son détail</div><div class="sub infotxt" hidden>Le prix de revient inclut les frais d'achat. Le rendement total additionne plus-value latente, plus-values réalisées et dividendes, rapportés à tout ce que tu as investi dans la ligne. Le multiple compare ce que la ligne t'a rendu ou vaut à ce que tu y as mis. Cours : modifiable à la main, ou automatique avec une clé EODHD.</div></div>
+      <div class="chart-head"><div><div class="ttl"><h2>Lignes en portefeuille</h2>${IBTN}</div><div class="sub">${ui.pfSector ? `<button class="chip on" id="clrSect" type="button">${esc(ui.pfSector)} ✕</button> ` : ""}Touche une ligne pour son détail, son icône pour son secteur</div><div class="sub infotxt" hidden>Le prix de revient inclut les frais d'achat. Le rendement total additionne plus-value latente, plus-values réalisées et dividendes, rapportés à tout ce que tu as investi dans la ligne. Le multiple compare ce que la ligne t'a rendu ou vaut à ce que tu y as mis. Cours : modifiable à la main, ou automatique avec une clé EODHD.</div></div>
         <div class="row"><button class="btn small" id="mkSet" type="button">${key ? "Cours automatiques : activés" : "Cours automatiques"}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button">Actualiser les cours</button>` : ""}</div></div>
       <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- latente</th><th>Dividendes</th><th>Rendement total</th><th>TRI</th></tr></thead><tbody>
-      ${PF.open.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}">
-        <td><div class="opcell"><span class="av sm" style="--fc:var(${p.line.kind === "ETF" ? "--c7" : "--c1"})">${ic(p.line.kind === "ETF" ? "piggy" : "tag")}</span><div><span class="nm">${esc(p.name)}</span><div class="sub">${esc(p.line.kind || "")}${/^NOM:/.test(p.isin) ? " · ISIN inconnu" : " · " + esc(p.isin)}${lineLinks(p)}</div></div></div></td>
+      ${openShown.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}">
+        <td><div class="opcell">${pfAvatar(p)}<div><span class="nm">${esc(p.name)}</span><div class="sub">${esc(p.line.kind || "")}${/^NOM:/.test(p.isin) ? " · ISIN inconnu" : " · " + esc(p.isin)}${lineLinks(p)}</div></div></div></td>
         <td>${esc(qtyFR(p.qty))}</td><td>${p.pru != null ? esc(eur(p.pru)) : "–"}</td>
         <td><input type="number" step="0.001" inputmode="decimal" data-price="${esc(p.isin)}" value="${p.price != null ? p.price : ""}" placeholder="cours" aria-label="Cours de ${esc(p.name)}"><div class="sub">${p.priceDate ? esc(dFR(p.priceDate.slice(0, 10))) + " · " + esc(p.priceSrc || "") : "aucun cours"}</div></td>
         <td><b>${p.value != null ? esc(eur(p.value)) : "–"}</b></td>
@@ -4535,7 +4618,7 @@ function renderBourse(main) {
     </section>
     ${PF.closed.length ? `<section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Lignes soldées</h2></div>
       <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Détention</th><th>Investi</th><th>Récupéré</th><th>Dividendes</th><th>Frais</th><th>Plus-value</th><th>Multiple</th><th>TRI</th></tr></thead><tbody>
-      ${PF.closed.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}"><td><span class="nm">${esc(p.name)}</span><div class="sub">${p.buys} achat${p.buys > 1 ? "s" : ""} · ${p.sells} vente${p.sells > 1 ? "s" : ""}</div></td>
+      ${PF.closed.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}"><td><div class="opcell">${pfAvatar(p)}<div><span class="nm">${esc(p.name)}</span><div class="sub">${p.buys} achat${p.buys > 1 ? "s" : ""} · ${p.sells} vente${p.sells > 1 ? "s" : ""}</div></div></div></td>
         <td>${esc(dFR(p.first))}<div class="sub">→ ${esc(dFR(p.last))}</div></td><td>${esc(eur(p.invested))}</td><td>${esc(eur(p.proceeds))}</td><td>${p.dividends ? esc(eur(p.dividends)) : "–"}</td><td>${esc(eur(p.fees))}${p.feesUnknown ? `<div class="sub">${p.feesUnknown} sans avis</div>` : ""}</td>
         <td class="${tone(p.realized)}">${esc(signed(p.realized))}</td><td>${mult(p.multiple)}</td><td class="${triTone(p)}">${triTxt(p)}</td></tr>
         ${ui.pfOpen === p.isin ? `<tr class="pfdet"><td colspan="9">${lineDetail(p)}</td></tr>` : ""}`).join("")}
@@ -4561,6 +4644,11 @@ function renderBourse(main) {
   $$("[data-unadj]").forEach((b) => (b.onclick = () => { E.delAdjust(data, b.dataset.unadj); after("Correction retirée."); }));
   const tc = $("#toChecks"); if (tc) tc.onclick = () => $("#pfChecks").scrollIntoView({ behavior: "smooth" });
   $("#mkSet").onclick = marketDialog;
+  $$("[data-sect]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); sectorDialog(b.dataset.sect); }));
+  const pickSect = (f) => { if (f === SECT_CASH) return; ui.pfSector = ui.pfSector === f ? null : f; render(); };
+  $$("[data-sectf]").forEach((r) => { r.onclick = () => pickSect(r.dataset.sectf); r.onkeydown = (e) => { if (e.key === "Enter") pickSect(r.dataset.sectf); }; });
+  const cs = $("#clrSect"); if (cs) cs.onclick = () => { ui.pfSector = null; render(); };
+  if (sectList.length) drawDonut(sectList, sectSum, { box: "#pfDonut", list: "#pfSect", color: sectColor, word: "en portefeuille", aria: "Répartition du portefeuille par secteur", pick: pickSect, seen: "pfDonutSeen" });
   const mr = $("#mkRefresh"); if (mr) mr.onclick = () => refreshMarket(false);
   if (PF.series.length > 1) drawPfChart(PF.series);
 }

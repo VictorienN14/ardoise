@@ -270,19 +270,21 @@ function famTable() {
     ${famsD.map((f) => `<tr data-famrow="${esc(f.name)}" style="cursor:pointer"><td><span class="opcell"><span class="famdot" style="background:var(--c${f.slot})"></span>${esc(f.name)}</span></td>${ms.map((m, i) => { const all = C.months.indexOf(m); return cell(m.fams[f.name] || 0, all > 0 ? C.months[all - 1].fams[f.name] || 0 : null, old(i)); }).join("")}<td class="muted">${esc(eur0(avg(f.name)))}</td></tr>`).join("")}
     <tr class="t"><td>Total</td>${ms.map((m, i) => `<td${old(i)}>${esc(eur0(m.dep))}</td>`).join("")}<td>${esc(eur0(C.months.reduce((s, m) => s + m.dep, 0) / C.months.length))}</td></tr></tbody></table>`;
 }
-function drawDonut(list, total) {
-  const box = $("#donut"); if (!box) return;
+function drawDonut(list, total, o) {
+  // o : anneau réutilisable (dépenses par famille par défaut, secteurs en Bourse)
+  o = { box: "#donut", list: ".famlist", color: famColor, word: "dépensés", aria: "Répartition des dépenses par famille", pick: (f) => toOps({ fam: f }), seen: "donutSeen", ...(o || {}) };
+  const box = $(o.box); if (!box) return;
   const S = 170, R = 78, r = 52, cx = S / 2, cy = S / 2;
-  const svg = svgEl("svg", { viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": "Répartition des dépenses par famille", class: "donut" + (ui.donutSeen ? "" : " intro"), tabindex: 0 }, box);
-  if (!ui.donutSeen) setTimeout(() => svg.classList.remove("intro"), 1000);
-  ui.donutSeen = true;
+  const svg = svgEl("svg", { viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label": o.aria, class: "donut" + (ui[o.seen] ? "" : " intro"), tabindex: 0 }, box);
+  if (!ui[o.seen]) setTimeout(() => svg.classList.remove("intro"), 1000);
+  ui[o.seen] = true;
   const p = (rad, ang) => [cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)];
   const segs = []; let a0 = -Math.PI / 2;
   for (const [f, v] of list) {
     const a1 = a0 + (v / total) * Math.PI * 2, large = a1 - a0 > Math.PI ? 1 : 0, mid = (a0 + a1) / 2;
     const [x0, y0] = p(R, a0), [x1, y1] = p(R, a1), [x2, y2] = p(r, a1), [x3, y3] = p(r, a0);
     const g = svgEl("g", { class: "dseg" }, svg);
-    svgEl("path", { d: list.length === 1 ? `M${cx - R} ${cy}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0zM${cx - r} ${cy}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z` : `M${x0} ${y0}A${R} ${R} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${large} 0 ${x3} ${y3}Z`, fill: famColor(f), stroke: "var(--panel)", "stroke-width": 2, "fill-rule": "evenodd" }, g);
+    svgEl("path", { d: list.length === 1 ? `M${cx - R} ${cy}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0zM${cx - r} ${cy}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0z` : `M${x0} ${y0}A${R} ${R} 0 ${large} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${large} 0 ${x3} ${y3}Z`, fill: o.color(f), stroke: "var(--panel)", "stroke-width": 2, "fill-rule": "evenodd" }, g);
     segs.push({ f, v, a0, a1, mid, g });
     a0 = a1;
   }
@@ -290,18 +292,18 @@ function drawDonut(list, total) {
   const t0 = svgEl("text", { x: cx, y: cy - 20, "text-anchor": "middle", class: "dc-n" }, svg);
   const t1 = svgEl("text", { x: cx, y: cy + 2, "text-anchor": "middle", class: "dc-v" }, svg);
   const t2 = svgEl("text", { x: cx, y: cy + 19, "text-anchor": "middle", class: "dc-s" }, svg);
-  const rows = $$(".famlist .fam-i");
+  const rows = $$(o.list + " .fam-i");
   let cur = -1, anim = 0;
   const count = (to) => { cancelAnimationFrame(anim); const from = parseFloat(t1.dataset.v || to) || 0, t0s = performance.now(); const step = (t) => { const k = Math.min(1, (t - t0s) / 220), e = 1 - Math.pow(1 - k, 3); t1.textContent = eur0(from + (to - from) * e); if (k < 1) anim = requestAnimationFrame(step); else t1.dataset.v = to; }; anim = requestAnimationFrame(step); };
   const show = (i) => {
     if (i === cur) return; cur = i;
     segs.forEach((s, k) => { const on = k === i, d = on ? 7 : 0; s.g.style.transform = `translate(${Math.cos(s.mid) * d}px, ${Math.sin(s.mid) * d}px)`; s.g.classList.toggle("dim", i >= 0 && !on); });
     rows.forEach((row, k) => row.classList.toggle("on", k === i));
-    if (i < 0) { t0.textContent = ""; count(total); t2.textContent = "dépensés"; return; }
+    if (i < 0) { t0.textContent = ""; count(total); t2.textContent = o.word; return; }
     const s = segs[i]; t0.textContent = s.f.length > 18 ? s.f.slice(0, 17) + "…" : s.f; count(s.v); t2.textContent = Math.round((s.v / total) * 100) + " % · voir ›";
     buzz();
   };
-  t1.textContent = eur0(total); t1.dataset.v = total; t2.textContent = "dépensés";
+  t1.textContent = eur0(total); t1.dataset.v = total; t2.textContent = o.word;
   // l'angle du doigt autour du centre désigne la famille : on peut tourner autour du cercle
   const at = (e) => {
     const b = svg.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * S - cx, y = ((e.clientY - b.top) / b.height) * S - cy;
@@ -317,8 +319,8 @@ function drawDonut(list, total) {
   });
   svg.addEventListener("pointerup", (e) => {
     const k = at(e);
-    if (down && !down.moved && k === "center" && cur >= 0) toOps({ fam: segs[cur].f });
-    else if (down && !down.moved && e.pointerType === "mouse" && k !== "center" && k === cur) toOps({ fam: segs[cur].f });
+    if (down && !down.moved && k === "center" && cur >= 0) o.pick(segs[cur].f);
+    else if (down && !down.moved && e.pointerType === "mouse" && k !== "center" && k === cur) o.pick(segs[cur].f);
     down = null;
   });
   svg.addEventListener("pointercancel", () => (down = null));
@@ -326,11 +328,11 @@ function drawDonut(list, total) {
   svg.addEventListener("keydown", (e) => {
     if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); show((cur + 1) % segs.length); }
     else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); show((cur - 1 + segs.length) % segs.length); }
-    else if (e.key === "Enter" && cur >= 0) toOps({ fam: segs[cur].f });
+    else if (e.key === "Enter" && cur >= 0) o.pick(segs[cur].f);
     else if (e.key === "Escape") show(-1);
   });
   rows.forEach((row, k) => row.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") show(k); }));
-  const fl = $(".famlist"); if (fl) fl.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") show(-1); });
+  const fl = $(o.list); if (fl) fl.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") show(-1); });
 }
 function drawFamBars() {
   const box = $("#famBars"); if (!box) return; box.innerHTML = "";

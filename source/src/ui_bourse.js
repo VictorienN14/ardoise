@@ -7,6 +7,31 @@ const tone = (v) => (v == null ? "" : v >= 0 ? "pos" : "neg");
 const heldDays = (p) => (p.first ? Math.round((Date.parse((p.open ? todayISO() : p.last) + "T12:00:00Z") - Date.parse(p.first + "T12:00:00Z")) / 864e5) : null);
 const triTxt = (p) => { const n = heldDays(p); if (n != null && n < 30 && p.ret != null) return `${pct(p.ret)}<div class="sub">en ${n || 1} jour${n > 1 ? "s" : ""}</div>`; return pct(p.tri); };
 const triTone = (p) => { const n = heldDays(p); return tone(n != null && n < 30 ? p.ret : p.tri); };
+/* secteur et logo d'une ligne */
+const SECT_CASH = "Espèces";
+const sectOf = (p) => E.SECTORS[p.sector] || { label: "Secteur à choisir", color: "--ink3", icon: "tag" };
+function pfAvatar(p) {
+  const S = sectOf(p), logos = data.settings.pfLogos !== false;
+  const inner = logos && p.domain ? `<img src="https://icons.duckduckgo.com/ip3/${esc(p.domain)}.ico" alt="" loading="lazy" onerror="this.replaceWith(document.createRange().createContextualFragment(this.dataset.f))" data-f='${ic(S.icon).replace(/'/g, "&#39;")}'>` : ic(S.icon);
+  return `<button class="av sm avbtn pfav" type="button" data-sect="${esc(p.isin)}" style="--fc:var(${S.color})" title="${esc(S.label)} · changer le secteur ou le logo">${inner}</button>`;
+}
+function sectorDialog(isin) {
+  const P = E.portfolio(data), PF = E.computePortfolio(data), p = PF.list.find((x) => x.isin === isin); if (!p) return;
+  const L = (P.lines[isin] = P.lines[isin] || { name: p.name, ticker: "", kind: p.line.kind || "Action" });
+  let cur = p.sector;
+  dialog(p.name, `<div class="eyebrow" style="margin-bottom:6px">Secteur</div>
+    <div class="sectpick">${Object.entries(E.SECTORS).map(([k, S]) => `<button type="button" class="sectb${k === cur ? " on" : ""}" data-k="${k}" style="--fc:var(${S.color})"><span class="av sm">${ic(S.icon)}</span>${esc(S.label)}</button>`).join("")}</div>
+    <label class="field" style="margin-top:12px">Site de la société, pour le logo<input id="sDom" value="${esc(L.domain || p.domain || "")}" placeholder="ex. airliquide.com" autocomplete="off"></label>
+    <label class="switch" style="margin-top:10px"><input type="checkbox" id="sLogos"${data.settings.pfLogos !== false ? " checked" : ""}> <span>Logos des sociétés <span class="muted">(DuckDuckGo)</span></span></label>`,
+  [{ label: "Annuler" }, { label: "Enregistrer", primary: true, fn: () => {
+    if (cur) L.sector = cur;
+    const dom = $("#sDom").value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+    if (dom && !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(dom)) { toast("Site incorrect (ex. airliquide.com)."); return true; }
+    L.domain = dom || null; data.settings.pfLogos = $("#sLogos").checked;
+    after("Ligne mise à jour.");
+  } }]);
+  $$(".sectb").forEach((b) => (b.onclick = () => { cur = b.dataset.k; $$(".sectb").forEach((x) => x.classList.toggle("on", x === b)); }));
+}
 function lineLinks(p) {
   if (/^NOM:/.test(p.isin)) return "";
   const nm = encodeURIComponent(p.line.name || p.name);
@@ -27,6 +52,16 @@ function renderBourse(main) {
   for (const c of PF.checks) for (const r of c.rows) { const k = r.isin + "|" + (r.expected - r.computed); r.repeat = seenFix.has(k); seenFix.add(k); }
   const orphanN = PF.orphans.length;
   const ko = PF.checks.filter((c) => !c.ok && c.rows.some((r) => !r.repeat) || c.cashOk === false), stmKo = PF.stmChecks.filter((s) => !s.ok || s.hole);
+  // répartition par secteur des lignes ouvertes (au dernier cours connu), plus les espèces
+  const bySect = {};
+  for (const p of PF.open) if (p.value > 0) { const k = sectOf(p).label; bySect[k] = (bySect[k] || 0) + p.value; }
+  const sectList = Object.entries(bySect).sort((a, b) => b[1] - a[1]);
+  if (T.cash > 0.5) sectList.push([SECT_CASH, T.cash]);
+  const sectSum = sectList.reduce((a, [, v]) => a + v, 0);
+  const sectColor = (lab) => (lab === SECT_CASH ? "var(--ink3)" : `var(${(Object.values(E.SECTORS).find((S) => S.label === lab) || { color: "--ink3" }).color})`);
+  const sectIcon = (lab) => (lab === SECT_CASH ? "piggy" : (Object.values(E.SECTORS).find((S) => S.label === lab) || { icon: "tag" }).icon);
+  if (ui.pfSector && !bySect[ui.pfSector]) ui.pfSector = null;
+  const openShown = ui.pfSector ? PF.open.filter((p) => sectOf(p).label === ui.pfSector) : PF.open;
   const asOf = T.cashDate || PF.list.map((p) => p.priceDate).filter(Boolean).sort().pop();
   const years = PF.byYear;
   main.innerHTML = `
@@ -40,15 +75,17 @@ function renderBourse(main) {
       <div><div class="k">Dividendes perçus</div><div class="v num">${esc(eur0(T.dividends))}</div><div class="s">nets, depuis le début</div></div>
       <div><div class="k">Frais payés</div><div class="v num">${esc(eur0(T.fees))}</div><div class="s">courtage et taxes${T.accountFees ? ", frais du compte" : ""}${T.productFees ? ` · + ${esc(eur0(T.productFees))} de frais d'ETF` : ""}</div></div>
     </section>
+    ${sectList.length ? `<section class="panel pad" style="margin-top:14px"><div class="chart-head"><div><div class="ttl"><h2>Répartition par secteur</h2>${IBTN}</div><div class="sub">Lignes au dernier cours connu, et espèces</div><div class="sub infotxt" hidden>Glisse le doigt autour de l'anneau pour lire chaque secteur ; touche un secteur pour n'afficher que ses lignes. Le secteur d'une ligne se change en touchant son icône.</div></div></div>
+      <div class="donut-wrap"><div class="chart" id="pfDonut"></div><div class="famlist" id="pfSect">${sectList.map(([f, v]) => `<div class="fam-i${ui.pfSector === f ? " on" : ""}" data-sectf="${esc(f)}" role="button" tabindex="0"><span class="av sm" style="--fc:${sectColor(f)}">${ic(sectIcon(f))}</span><span>${esc(f)}</span><span class="v">${esc(eur0(v))}</span><span class="p">${Math.round((v / sectSum) * 100)} %</span></div>`).join("")}</div></div></section>` : ""}
     ${PF.series.length > 1 ? `<section class="panel pad" style="margin-top:14px"><div class="chart-head"><div><div class="ttl"><h2>Valeur et sommes investies</h2>${IBTN}</div><div class="sub">Fin de chaque mois${asOf ? " · dernier point au " + esc(dFR(asOf)) : ""}</div><div class="sub infotxt" hidden>La valeur compte chaque ligne au dernier cours connu à cette date (avis d'opéré, relevé titres ou cours saisi) plus les espèces. L'écart entre les deux courbes, c'est ton gain.</div></div>
       <div class="legend"><span><i style="background:var(--c1)"></i>Valeur du PEA</span><span><i class="dash"></i>Investi</span></div></div>
       <div class="chart" id="pfChart" style="height:240px"></div></section>` : ""}
     <section class="panel pad" style="margin-top:14px">
-      <div class="chart-head"><div><div class="ttl"><h2>Lignes en portefeuille</h2>${IBTN}</div><div class="sub">Touche une ligne pour son détail</div><div class="sub infotxt" hidden>Le prix de revient inclut les frais d'achat. Le rendement total additionne plus-value latente, plus-values réalisées et dividendes, rapportés à tout ce que tu as investi dans la ligne. Le multiple compare ce que la ligne t'a rendu ou vaut à ce que tu y as mis. Cours : modifiable à la main, ou automatique avec une clé EODHD.</div></div>
+      <div class="chart-head"><div><div class="ttl"><h2>Lignes en portefeuille</h2>${IBTN}</div><div class="sub">${ui.pfSector ? `<button class="chip on" id="clrSect" type="button">${esc(ui.pfSector)} ✕</button> ` : ""}Touche une ligne pour son détail, son icône pour son secteur</div><div class="sub infotxt" hidden>Le prix de revient inclut les frais d'achat. Le rendement total additionne plus-value latente, plus-values réalisées et dividendes, rapportés à tout ce que tu as investi dans la ligne. Le multiple compare ce que la ligne t'a rendu ou vaut à ce que tu y as mis. Cours : modifiable à la main, ou automatique avec une clé EODHD.</div></div>
         <div class="row"><button class="btn small" id="mkSet" type="button">${key ? "Cours automatiques : activés" : "Cours automatiques"}</button>${key ? `<button class="btn small primary" id="mkRefresh" type="button">Actualiser les cours</button>` : ""}</div></div>
       <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Quantité</th><th>Prix de revient</th><th>Cours</th><th>Valeur</th><th>+/- latente</th><th>Dividendes</th><th>Rendement total</th><th>TRI</th></tr></thead><tbody>
-      ${PF.open.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}">
-        <td><div class="opcell"><span class="av sm" style="--fc:var(${p.line.kind === "ETF" ? "--c7" : "--c1"})">${ic(p.line.kind === "ETF" ? "piggy" : "tag")}</span><div><span class="nm">${esc(p.name)}</span><div class="sub">${esc(p.line.kind || "")}${/^NOM:/.test(p.isin) ? " · ISIN inconnu" : " · " + esc(p.isin)}${lineLinks(p)}</div></div></div></td>
+      ${openShown.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}">
+        <td><div class="opcell">${pfAvatar(p)}<div><span class="nm">${esc(p.name)}</span><div class="sub">${esc(p.line.kind || "")}${/^NOM:/.test(p.isin) ? " · ISIN inconnu" : " · " + esc(p.isin)}${lineLinks(p)}</div></div></div></td>
         <td>${esc(qtyFR(p.qty))}</td><td>${p.pru != null ? esc(eur(p.pru)) : "–"}</td>
         <td><input type="number" step="0.001" inputmode="decimal" data-price="${esc(p.isin)}" value="${p.price != null ? p.price : ""}" placeholder="cours" aria-label="Cours de ${esc(p.name)}"><div class="sub">${p.priceDate ? esc(dFR(p.priceDate.slice(0, 10))) + " · " + esc(p.priceSrc || "") : "aucun cours"}</div></td>
         <td><b>${p.value != null ? esc(eur(p.value)) : "–"}</b></td>
@@ -61,7 +98,7 @@ function renderBourse(main) {
     </section>
     ${PF.closed.length ? `<section class="panel pad" style="margin-top:14px"><div class="ttl"><h2>Lignes soldées</h2></div>
       <div class="tablewrap"><table class="pf stack"><thead><tr><th>Valeur</th><th>Détention</th><th>Investi</th><th>Récupéré</th><th>Dividendes</th><th>Frais</th><th>Plus-value</th><th>Multiple</th><th>TRI</th></tr></thead><tbody>
-      ${PF.closed.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}"><td><span class="nm">${esc(p.name)}</span><div class="sub">${p.buys} achat${p.buys > 1 ? "s" : ""} · ${p.sells} vente${p.sells > 1 ? "s" : ""}</div></td>
+      ${PF.closed.map((p) => `<tr class="pfrow${ui.pfOpen === p.isin ? " on" : ""}" data-pf="${esc(p.isin)}"><td><div class="opcell">${pfAvatar(p)}<div><span class="nm">${esc(p.name)}</span><div class="sub">${p.buys} achat${p.buys > 1 ? "s" : ""} · ${p.sells} vente${p.sells > 1 ? "s" : ""}</div></div></div></td>
         <td>${esc(dFR(p.first))}<div class="sub">→ ${esc(dFR(p.last))}</div></td><td>${esc(eur(p.invested))}</td><td>${esc(eur(p.proceeds))}</td><td>${p.dividends ? esc(eur(p.dividends)) : "–"}</td><td>${esc(eur(p.fees))}${p.feesUnknown ? `<div class="sub">${p.feesUnknown} sans avis</div>` : ""}</td>
         <td class="${tone(p.realized)}">${esc(signed(p.realized))}</td><td>${mult(p.multiple)}</td><td class="${triTone(p)}">${triTxt(p)}</td></tr>
         ${ui.pfOpen === p.isin ? `<tr class="pfdet"><td colspan="9">${lineDetail(p)}</td></tr>` : ""}`).join("")}
@@ -87,6 +124,11 @@ function renderBourse(main) {
   $$("[data-unadj]").forEach((b) => (b.onclick = () => { E.delAdjust(data, b.dataset.unadj); after("Correction retirée."); }));
   const tc = $("#toChecks"); if (tc) tc.onclick = () => $("#pfChecks").scrollIntoView({ behavior: "smooth" });
   $("#mkSet").onclick = marketDialog;
+  $$("[data-sect]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); sectorDialog(b.dataset.sect); }));
+  const pickSect = (f) => { if (f === SECT_CASH) return; ui.pfSector = ui.pfSector === f ? null : f; render(); };
+  $$("[data-sectf]").forEach((r) => { r.onclick = () => pickSect(r.dataset.sectf); r.onkeydown = (e) => { if (e.key === "Enter") pickSect(r.dataset.sectf); }; });
+  const cs = $("#clrSect"); if (cs) cs.onclick = () => { ui.pfSector = null; render(); };
+  if (sectList.length) drawDonut(sectList, sectSum, { box: "#pfDonut", list: "#pfSect", color: sectColor, word: "en portefeuille", aria: "Répartition du portefeuille par secteur", pick: pickSect, seen: "pfDonutSeen" });
   const mr = $("#mkRefresh"); if (mr) mr.onclick = () => refreshMarket(false);
   if (PF.series.length > 1) drawPfChart(PF.series);
 }

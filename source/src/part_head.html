@@ -361,6 +361,11 @@ tr.mark td{padding:6px 10px;background:var(--good-soft);color:var(--good);font-s
 .ledger.six{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ledger.six>div:nth-child(4){border-left:0}.ledger.six>div:nth-child(n+4){border-top:1px solid var(--line2)}
 @media (max-width:760px){.ledger.six{grid-template-columns:1fr 1fr}.ledger.six>div:nth-child(4){border-left:1px solid var(--line2)}.ledger.six>div:nth-child(odd){border-left:0}.ledger.six>div:nth-child(n+3){border-top:1px solid var(--line2)}}
+.pfav img{width:100%;height:100%;object-fit:contain;border-radius:inherit;background:#fff}
+.sectpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+@media (max-width:520px){.sectpick{grid-template-columns:1fr 1fr}.sectb{font-size:12px;padding:5px 6px;gap:6px}.sectb .av{width:24px;height:24px}}
+.sectb{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:6px 8px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;text-align:left}
+.sectb.on{border-color:var(--fc);box-shadow:0 0 0 2px color-mix(in srgb,var(--fc) 35%,transparent)}
 .pfrow{cursor:pointer}.pfrow:hover td,.pfrow.on td{background:var(--panel2)}
 .pfrow .sub{font-size:11.5px;color:var(--ink3)}
 .pfdet>td{background:var(--panel2);padding:12px 14px!important;text-align:left!important;white-space:normal!important}

@@ -522,6 +522,45 @@
     // ETF éligibles PEA et ETF monde courants
     FR0011871128: "PSP5.PA", FR0011550193: "ETZ.PA", FR0011869353: "PE500.PA", LU1681043599: "CW8.PA", IE00B4L5Y983: "IWDA.AS", FR0013412020: "PAEEM.PA",
   };
+  // secteurs (couleur, icône) et site des principales sociétés cotées à Paris, pour la couleur et le logo d'une ligne
+  const SECTORS = {
+    energie: { label: "Énergie", color: "--c2", icon: "fuel" },
+    industrie: { label: "Industrie & transport", color: "--c0", icon: "tool" },
+    conso: { label: "Luxe & consommation", color: "--c5", icon: "shirt" },
+    sante: { label: "Santé", color: "--c3", icon: "heart" },
+    finance: { label: "Finance & assurance", color: "--c1", icon: "bank" },
+    tech: { label: "Technologie & médias", color: "--c7", icon: "phone" },
+    materiaux: { label: "Matériaux & chimie", color: "--c8", icon: "leaf" },
+    utilities: { label: "Services aux collectivités", color: "--c6", icon: "bolt" },
+    immo: { label: "Immobilier & construction", color: "--c4", icon: "home" },
+    etf: { label: "ETF / diversifié", color: "--c9", icon: "piggy" },
+  };
+  const KNOWN_COMPANIES = {
+    FR0000120073: ["materiaux", "airliquide.com"], NL0000235190: ["industrie", "airbus.com"], FR0010220475: ["industrie", "alstom.com"], LU1598757687: ["materiaux", "arcelormittal.com"],
+    FR0000120628: ["finance", "axa.com"], FR0000131104: ["finance", "bnpparibas.com"], FR0000120503: ["immo", "bouygues.com"], FR0006174348: ["industrie", "bureauveritas.com"],
+    FR0000125338: ["tech", "capgemini.com"], FR0000120172: ["conso", "carrefour.com"], FR0000045072: ["finance", "credit-agricole.com"], FR0000120644: ["conso", "danone.com"],
+    FR0014003TT8: ["tech", "3ds.com"], FR0010908533: ["finance", "edenred.com"], FR0010208488: ["utilities", "engie.com"], FR0000121667: ["sante", "essilorluxottica.com"],
+    NL0006294274: ["finance", "euronext.com"], FR0000052292: ["conso", "hermes.com"], FR0000121485: ["conso", "kering.com"], FR0010307819: ["industrie", "legrand.com"],
+    FR0000120321: ["conso", "loreal.com"], FR0000121014: ["conso", "lvmh.com"], FR0000121261: ["industrie", "michelin.com"], FR0000133308: ["tech", "orange.com"],
+    FR0000120693: ["conso", "pernod-ricard.com"], FR0000130577: ["tech", "publicisgroupe.com"], FR0000131906: ["conso", "renaultgroup.com"], FR0000073272: ["industrie", "safran-group.com"],
+    FR0000125007: ["immo", "saint-gobain.com"], FR0000120578: ["sante", "sanofi.com"], FR0000121972: ["industrie", "se.com"], FR0000130809: ["finance", "societegenerale.com"],
+    NL00150001Q9: ["conso", "stellantis.com"], NL0000226223: ["tech", "st.com"], FR0000051807: ["tech", "teleperformance.com"], FR0000121329: ["industrie", "thalesgroup.com"],
+    FR0000120271: ["energie", "totalenergies.com"], FR0013326246: ["immo", "urw.com"], FR0000124141: ["utilities", "veolia.com"], FR0000125486: ["immo", "vinci.com"],
+    FR0000031122: ["industrie", "airfranceklm.com"], FR001400J770: ["industrie", "airfranceklm.com"], FR0013269123: ["energie", "rubis.fr"], FR0000127771: ["tech", "vivendi.com"],
+    FR0013280286: ["sante", "biomerieux.com"], FR0000121220: ["conso", "sodexo.com"], FR0010040865: ["immo", "gecina.fr"], FR0000054470: ["tech", "ubisoft.com"],
+    FR0011981968: ["tech", "worldline.com"], FR0013451333: ["conso", "groupefdj.com"], FR0000130452: ["immo", "eiffage.com"], FR0000039299: ["industrie", "bollore.com"],
+    FR0000073298: ["tech", "ipsos.com"], FR0010411983: ["finance", "scor.com"], FR0000051732: ["tech", "atos.net"], FR0010451203: ["industrie", "rexel.com"],
+    FR0013154002: ["sante", "sartorius.com"], FR0000120404: ["conso", "group.accor.com"], FR0012435121: ["industrie", "elis.com"], FR0000064578: ["immo", "covivio.eu"],
+    FR0004125920: ["finance", "amundi.com"], FR0000130650: ["industrie", "dassault-aviation.com"], FR0000121147: ["conso", "forvia.com"], NL0014559478: ["energie", "technipenergies.com"],
+  };
+  const ETF_ISSUERS = [[/AMUNDI|\bAM\.|LYXOR/i, "amundi.com"], [/ISHARES|\bISHS?\b/i, "ishares.com"], [/BNP ?PARIBAS EASY|BNPETF|BNPP/i, "bnpparibas-am.com"], [/XTRACKERS/i, "dws.com"], [/SPDR/i, "ssga.com"], [/VANGUARD/i, "vanguard.com"], [/HSBC/i, "hsbc.com"]];
+  function lineLook(isin, line, name) {
+    const k = KNOWN_COMPANIES[isin] || [], nm = (line && line.name) || name || "";
+    const etf = (line && line.kind === "ETF") || /ETF|UCITS|TRACKER/i.test(nm);
+    const sector = (line && line.sector) || k[0] || (etf ? "etf" : null);
+    const issuer = etf ? (ETF_ISSUERS.find(([re]) => re.test(nm)) || [])[1] : null;
+    return { sector, domain: (line && line.domain) || k[1] || issuer || null };
+  }
   function portfolio(data) {
     if (!data.portfolio) data.portfolio = { orders: [], start: [], lines: {} };
     return data.portfolio;
@@ -800,7 +839,7 @@
       const gain = latent == null ? null : r2(l.realized + latent + l.dividends);
       const flows = l.flows.slice(); if (open && value != null) flows.push({ date: px.date > today ? px.date : today, amount: value });
       return {
-        ...l, line, account: "PEA", qty, open, cost: r2(open ? l.cost : 0), pru: open ? l.cost / qty : null, realized: r2(l.realized), dividends: r2(l.dividends), fees: r2(l.fees), invested: r2(l.invested), proceeds: r2(l.proceeds),
+        ...l, line, account: "PEA", qty, open, ...lineLook(l.isin, P.lines[l.isin] || line, l.name), cost: r2(open ? l.cost : 0), pru: open ? l.cost / qty : null, realized: r2(l.realized), dividends: r2(l.dividends), fees: r2(l.fees), invested: r2(l.invested), proceeds: r2(l.proceeds),
         price: px ? px.value : null, priceDate: px ? px.date : null, priceSrc: px ? px.src : null, value, latent, gain,
         ret: gain != null && l.invested > 0 ? gain / l.invested : null, multiple: l.invested > 0 && value != null ? (l.proceeds + l.dividends + (value || 0)) / l.invested : null,
         tri: value == null ? null : xirr(flows),
@@ -1979,7 +2018,7 @@
 
   const api = {
     changeStart, assetUsed, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, ASSET_KINDS_USER,
-    portfolio, importOrder, importPea, addAdjust, delAdjust, xirr, computePortfolio, setStartPosition, KNOWN_TICKERS,
+    SECTORS, lineLook, portfolio, importOrder, importPea, addAdjust, delAdjust, xirr, computePortfolio, setStartPosition, KNOWN_TICKERS,
     TYPES, TYPE_LABEL, BANKS, BANK_SHORT, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,
     DEFAULT_FAMILIES, DEFAULT_CATEGORIES, cats, fams, famOf, famInfo, catInfo, knownCat,
     addCategory, renameCategory, mergeCategory, moveCategory, addFamily, renameFamily, deleteFamily, migrate,
