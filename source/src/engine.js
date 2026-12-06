@@ -672,6 +672,12 @@
     for (const c of coupons) if (!traded.has(c.isin) && !alias[c.isin]) { const k = nameKey2(c.name); if (k2isin[k]) link(c.isin, k2isin[k]); }
 
     for (const t of trades) t.isin = canon(t.isin);
+    // droits de souscription (DS, DPS) : rattachés à la ligne de leur action, sans changer le nombre d'actions
+    const RIGHTS_RE = /\bDS\s?\d{0,4}\b|\bDPS\b|\bDROITS?\b/i;
+    for (const t of trades) if (RIGHTS_RE.test(t.name || "")) {
+      const k = nameKey2(String(t.name).replace(RIGHTS_RE, " ")), parent = trades.find((x) => x !== t && !RIGHTS_RE.test(x.name || "") && (nameKey2(x.name) === k || nameKey2(x.cashName || "") === k));
+      if (parent) { t.rightsOf = t.isin; t.isin = parent.isin; t.rights = true; }
+    }
     // 3. dividendes : relevés de coupons, complétés par les coupons du relevé espèces
     const divs = coupons.map((c) => ({ date: c.date, isin: canon(c.isin), name: c.name, qty: c.qty, gross: c.gross, net: c.net, tax: c.tax, src: "coupons" }));
     const usedD = new Set();
@@ -693,9 +699,20 @@
     const ev = [];
     for (const s of P.start || []) ev.push({ date: s.date, type: "depart", isin: canon(s.isin), name: s.name, qty: s.qty, cost: r2(s.qty * s.pru) });
     for (const a of adjust) ev.push({ date: a.date, type: a.kind === "gratuite" ? "gratuite" : "depart", isin: canon(a.isin), name: a.name, qty: a.qty, cost: a.cost, adj: a.id });
-    for (const t of trades) ev.push({ date: t.date, type: t.side, isin: t.isin, name: t.name, qty: t.qty, net: t.net, fees: t.fees, t });
+    for (const t of trades) ev.push({ date: t.date, type: t.rights ? "droits" : t.side, side: t.side, isin: t.isin, name: t.name, qty: t.qty, net: t.net, fees: t.fees, t });
     for (const d of divs) ev.push({ date: d.date, type: "div", isin: d.isin, name: d.name, net: d.net, d });
-    for (const o of ost) if ((o.effect || (o.handled ? "gratuite" : "")) === "gratuite" && o.credited > 0) ev.push({ date: o.date, type: "gratuite", isin: canon(o.isin), name: o.name, qty: o.credited, cost: 0, ost: true });
+    // actions gratuites : sur la ligne de l'ISIN ; si cet ISIN n'a aucun achat, sur la ligne de la même société qui en a
+    const buysOf = (i) => trades.some((t) => t.isin === i && t.side === "achat");
+    const ostLog = [];
+    for (const o of ost) {
+      const eff = o.effect || (o.handled ? "gratuite" : "inconnu");
+      let target = o.isin ? canon(o.isin) : null;
+      if (eff === "gratuite" && o.credited > 0) {
+        if (!buysOf(target)) { const k = nameKey2(o.name); const alt = [...new Set(trades.filter((t) => t.side === "achat" && [t.name, t.cashName].some((n) => n && nameKey2(n) === k)).map((t) => t.isin))][0]; if (alt) target = alt; }
+        ev.push({ date: o.date, type: "gratuite", isin: target, name: o.name, qty: o.credited, cost: 0, ost: true });
+      }
+      ostLog.push({ date: o.date, type: o.type, name: o.name, isin: o.isin, effect: eff, credited: o.credited, num: o.num, den: o.den, line: target, file: o.file });
+    }
     // une même parité n'est appliquée qu'une fois (plusieurs avis peuvent concerner le même regroupement : rompus, rappel…)
     const ratios = [];
     // plusieurs avis pour un même regroupement (annonce puis exécution) : seule la date du dernier compte
@@ -705,8 +722,8 @@
       ratios.push({ date: o.date, type: "ratio", isin, name: o.name, num: o.num, den: o.den, ost: true, label: o.type });
     }
     ev.push(...ratios);
-    const applyQ = (q, e) => (e.type === "ratio" ? Math.floor((q * e.num) / e.den + 1e-9) : e.type === "vente" ? q - e.qty : e.type === "div" ? q : q + e.qty);
-    const ord = { ratio: -1, depart: 0, gratuite: 1, achat: 2, vente: 3, div: 4 };
+    const applyQ = (q, e) => (e.type === "ratio" ? Math.floor((q * e.num) / e.den + 1e-9) : e.type === "vente" ? q - e.qty : e.type === "div" || e.type === "droits" ? q : q + e.qty);
+    const ord = { ratio: -1, depart: 0, gratuite: 1, achat: 2, vente: 3, droits: 3.5, div: 4 };
     const sortEv = () => ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ord[a.type] - ord[b.type]));
     sortEv();
     // 5b. le dernier relevé titres fait foi : les titres qu'aucun document n'explique étaient détenus avant le premier document.
@@ -766,6 +783,12 @@
         l.cost -= pru * sold; l.qty -= e.qty; l.proceeds += e.net; l.sells++; l.qtySold += e.qty;
         if (e.fees == null) l.feesUnknown++; else l.fees += e.fees; l.flows.push({ date: e.date, amount: e.net });
       } else if (e.type === "div") { l.dividends += e.net; l.flows.push({ date: e.date, amount: e.net }); }
+      else if (e.type === "droits") {
+        // droits reçus gratuitement : leur vente est un gain de la ligne ; un achat de droits, un investissement
+        if (e.side === "vente") { l.proceeds += e.net; l.realized += e.net; l.flows.push({ date: e.date, amount: e.net }); e.realized = e.net; }
+        else { l.invested += e.net; l.realized -= e.net; l.flows.push({ date: e.date, amount: -e.net }); }
+        if (e.fees != null) l.fees += e.fees;
+      }
       if (Math.abs(l.qty) < 1e-9) { l.qty = 0; l.cost = 0; }
     }
     const list = Object.values(L).map((l) => {
@@ -880,7 +903,8 @@
     const mVals = valueOn(mEnds);
     const depCum = mEnds.map((d) => r2(T.hasCash ? deposits.filter((r) => r.date <= d).reduce((s, r) => s + r.amount, 0) + (initCashDate && initCashDate <= d ? initCash : 0) + departs.filter((e) => e.date <= d).reduce((s, e) => s + e.cost, 0) : list.reduce((s, p) => s + p.flows.filter((f) => f.date <= d && f.amount < 0).reduce((a, f) => a - f.amount, 0), 0)));
     const series = mEnds.map((d, i) => ({ date: d, value: mVals[i], invested: depCum[i] }));
-    return { orphans, implied, ost, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
+    for (const x of ostLog) x.lineName = x.line ? ((L[x.line] || {}).name || (P.lines[x.line] || {}).name || x.line) : null;
+    return { ostLog, orphans, implied, ost, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
   }
   function setStartPosition(data, isin, account, name, qty, pru) {
     const P = portfolio(data);
