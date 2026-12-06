@@ -1311,12 +1311,26 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     // 2. ordres : avis d'opéré, complétés par les achats/ventes du relevé espèces sans avis
     const trades = P.orders.map((o) => ({ ...o, src: "avis", fees: r2((o.commission || 0) + (o.frais || 0)) }));
     const used = new Set();
-    for (const r of cashRows.filter((x) => x.kind === "achat" || x.kind === "vente")) {
-      const side = r.kind, amt = Math.abs(r.amount);
-      const m = trades.find((t) => !used.has(t) && t.side === side && (r.qty == null || Math.abs(t.qty - r.qty) < 1e-6) && Math.abs(t.net - amt) < 0.05 && daysBetween(t.date, r.date) >= -1 && daysBetween(t.date, r.date) <= 8);
-      if (m) { used.add(m); m.cashName = r.name; learn(r.name, m.isin); continue; }
-      const isin = isinOf(r.name) || "NOM:" + nameKey(r.name);
-      trades.push({ id: "c_" + r.date + "_" + trades.length, src: "espèces", date: r.date, side, isin, name: r.name, qty: r.qty || 0, price: r.qty ? r2(amt / r.qty) : null, net: amt, brut: null, commission: null, frais: null, fees: null });
+    // rapprochement relevé espèces / avis d'opéré : d'abord au centime, puis avec un petit écart de montant
+    const cashTrades = cashRows.filter((x) => x.kind === "achat" || x.kind === "vente"), left = [], orphans = [];
+    const near = (t, r) => !used.has(t) && t.side === r.kind && (!r.qty || Math.abs(t.qty - r.qty) < 1e-6) && daysBetween(t.date, r.date) >= -1 && daysBetween(t.date, r.date) <= 8;
+    for (const r of cashTrades) {
+      const amt = Math.abs(r.amount), m = trades.find((t) => near(t, r) && Math.abs(t.net - amt) < 0.05);
+      if (m) { used.add(m); m.cashName = r.name; learn(r.name, m.isin); } else left.push(r);
+    }
+    for (const r of left) {
+      const amt = Math.abs(r.amount);
+      const m = trades.filter((t) => near(t, r) && Math.abs(t.net - amt) <= Math.max(1, amt * 0.03)).sort((a, b) => Math.abs(a.net - amt) - Math.abs(b.net - amt))[0];
+      if (m) {
+        // l'argent réellement passé sur le compte fait foi ; l'écart avec l'avis est compté en frais
+        used.add(m); m.cashName = r.name; learn(r.name, m.isin);
+        const diff = m.side === "vente" ? r2(m.net - amt) : r2(amt - m.net);
+        m.net = amt; m.fees = r2((m.fees || 0) + diff); m.frais = r2((m.frais || 0) + diff); m.adjusted = diff;
+        continue;
+      }
+      if (!r.qty) { orphans.push(r); continue; } // ni quantité ni avis : on ne fabrique pas d'ordre, le contrôle le signale
+      const side = r.kind, isin = isinOf(r.name) || "NOM:" + nameKey(r.name);
+      trades.push({ id: "c_" + r.date + "_" + trades.length, src: "espèces", date: r.date, side, isin, name: r.name, qty: r.qty, price: r2(amt / r.qty), net: amt, brut: null, commission: null, frais: null, fees: null });
     }
     // regroupe les ISIN d'une même valeur (ex. passage au nominatif avec prime de fidélité)
     const alias = { ...(P.alias || {}) };
@@ -1551,7 +1565,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     const mVals = valueOn(mEnds);
     const depCum = mEnds.map((d) => r2(T.hasCash ? deposits.filter((r) => r.date <= d).reduce((s, r) => s + r.amount, 0) + (initCashDate && initCashDate <= d ? initCash : 0) + departs.filter((e) => e.date <= d).reduce((s, e) => s + e.cost, 0) : list.reduce((s, p) => s + p.flows.filter((f) => f.date <= d && f.amount < 0).reduce((a, f) => a - f.amount, 0), 0)));
     const series = mEnds.map((d, i) => ({ date: d, value: mVals[i], invested: depCum[i] }));
-    return { implied, ost, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
+    return { orphans, implied, ost, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
   }
   function setStartPosition(data, isin, account, name, qty, pru) {
     const P = portfolio(data);
@@ -4457,12 +4471,13 @@ function renderBourse(main) {
   // un même écart répété sur les relevés suivants ne se corrige qu'une fois
   const seenFix = new Set();
   for (const c of PF.checks) for (const r of c.rows) { const k = r.isin + "|" + (r.expected - r.computed); r.repeat = seenFix.has(k); seenFix.add(k); }
+  const orphanN = PF.orphans.length;
   const ko = PF.checks.filter((c) => !c.ok && c.rows.some((r) => !r.repeat) || c.cashOk === false), stmKo = PF.stmChecks.filter((s) => !s.ok || s.hole);
   const asOf = T.cashDate || PF.list.map((p) => p.priceDate).filter(Boolean).sort().pop();
   const years = PF.byYear;
   main.innerHTML = `
     ${subHead("Mon PEA", `BoursoBank · ${PF.first ? "depuis le " + esc(dFR(PF.first)) : ""}`)}
-    ${ko.length || stmKo.length ? `<button class="alert linkish" id="toChecks" type="button"><span>⚠</span><div><b>Contrôle : ${ko.length + stmKo.length} point${ko.length + stmKo.length > 1 ? "s" : ""} à regarder.</b> ${ko.length ? "Des quantités ne collent pas avec un relevé titres" : "Un relevé espèces manque ou ne tombe pas juste"} : les chiffres de la ligne concernée peuvent être faux. Voir le détail ›</div></button>` : ""}
+    ${ko.length || stmKo.length || orphanN ? `<button class="alert linkish" id="toChecks" type="button"><span>⚠</span><div><b>Contrôle : ${ko.length + stmKo.length + orphanN} point${ko.length + stmKo.length + orphanN > 1 ? "s" : ""} à regarder.</b> ${ko.length ? "Des quantités ne collent pas avec un relevé titres" : "Un relevé espèces manque ou ne tombe pas juste"} : les chiffres de la ligne concernée peuvent être faux. Voir le détail ›</div></button>` : ""}
     <section class="ledger six">
       <div><div class="k">Valeur du PEA</div><div class="v num big">${esc(eur0(T.value))}</div><div class="s">${T.cash != null ? `dont ${esc(eur0(T.cash))} d'espèces` : "positions seules"}${T.unpriced ? ` · ${T.unpriced} ligne${T.unpriced > 1 ? "s" : ""} sans cours` : ""}</div></div>
       <div><div class="k">Investi</div><div class="v num">${esc(eur0(T.hasCash ? T.netDeposits : T.cost))}</div><div class="s">${T.hasCash ? `versements nets ${esc(eur0(T.deposits - T.withdrawals))}${T.departCost ? ` + ${esc(eur0(T.departCost))} de titres d'avant tes documents` : ""}${Math.abs(T.initCash) > 0.5 ? ` + ${esc(eur0(T.initCash))} d'espèces au départ` : ""}` : "prix de revient des lignes"}</div></div>
@@ -4507,6 +4522,7 @@ function renderBourse(main) {
         ${c.cashOk === false ? `<div class="r"><span>Espèces</span><span class="muted">relevé ${esc(eur(c.cash))} · calculé ${esc(eur(c.cashComputed))}</span><span class="muted">un relevé espèces manque ?</span></div>` : ""}</div>`).join("") : `<p class="muted">Aucun relevé titres importé : ajoute-en au moins un pour vérifier tes quantités.</p>`}
       ${PF.stmChecks.filter((s) => !s.ok || s.hole).map((s) => `<div class="pfchk ko"><div class="h"><b>Relevé espèces ${esc(dFR(s.from))} → ${esc(dFR(s.to))}</b> <span class="st ko">${s.hole ? "relevé manquant juste avant" : s.gap ? "solde de départ différent du relevé précédent" : "ne tombe pas juste"}</span></div></div>`).join("")}
       ${PF.implied.length ? `<div class="pfchk"><div class="h"><b>Titres détenus avant tes premiers documents</b> <span class="muted">déduits du relevé titres du ${esc(dFR(PF.implied[0].from))}</span></div>${PF.implied.map((e) => `<div class="r"><span>${esc(e.name)}</span><span class="muted">${esc(qtyFR(e.qty))} titre${e.qty > 1 ? "s" : ""} · prix de revient ${esc(eur(e.qty ? e.cost / e.qty : 0))}</span></div>`).join("")}<p class="sub" style="margin:6px 0 0 12px">Importe les documents plus anciens pour retrouver leurs achats ; en attendant, leur prix de revient est celui de BoursoBank.</p></div>` : ""}
+      ${PF.orphans.length ? `<div class="pfchk ko"><div class="h"><b>Opérations du relevé espèces sans avis d'opéré</b> <span class="st ko">${PF.orphans.length}</span></div>${PF.orphans.map((r) => `<div class="r"><span>${esc(dFR(r.date))}</span><span class="muted">${r.kind === "achat" ? "achat" : "vente"} ${esc(r.name || "")} · ${esc(eur(Math.abs(r.amount)))} · quantité illisible : ajoute l'avis d'opéré de ce jour-là</span></div>`).join("")}</div>` : ""}
       ${PF.ost.filter((o) => !o.handled).map((o) => `<div class="pfchk ko"><div class="h"><b>Opération sur titres du ${esc(dFR(o.date))}</b> <span class="st ko">non prise en compte</span></div><div class="r"><span>${esc(o.name || o.isin)}</span><span class="muted">${esc(o.type)} : envoie-moi ce document pour qu'Ardoise apprenne à le lire</span></div></div>`).join("")}
       ${(P.adjust || []).length ? `<h3 style="margin:14px 0 6px;font-size:13px">Corrections ajoutées</h3>${P.adjust.map((a) => `<div class="pfchk"><div class="r"><span>${esc(a.name)}</span><span class="muted">${a.kind === "gratuite" ? "actions gratuites" : "position d'avant tes documents"} · ${esc(qtyFR(a.qty))} au ${esc(dFR(a.date))}${a.cost ? " · " + esc(eur(a.cost)) : ""}</span><button class="btn ghost small" data-unadj="${esc(a.id)}" type="button">Retirer</button></div></div>`).join("")}` : ""}
     </section>`;

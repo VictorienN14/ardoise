@@ -626,12 +626,26 @@
     // 2. ordres : avis d'opéré, complétés par les achats/ventes du relevé espèces sans avis
     const trades = P.orders.map((o) => ({ ...o, src: "avis", fees: r2((o.commission || 0) + (o.frais || 0)) }));
     const used = new Set();
-    for (const r of cashRows.filter((x) => x.kind === "achat" || x.kind === "vente")) {
-      const side = r.kind, amt = Math.abs(r.amount);
-      const m = trades.find((t) => !used.has(t) && t.side === side && (r.qty == null || Math.abs(t.qty - r.qty) < 1e-6) && Math.abs(t.net - amt) < 0.05 && daysBetween(t.date, r.date) >= -1 && daysBetween(t.date, r.date) <= 8);
-      if (m) { used.add(m); m.cashName = r.name; learn(r.name, m.isin); continue; }
-      const isin = isinOf(r.name) || "NOM:" + nameKey(r.name);
-      trades.push({ id: "c_" + r.date + "_" + trades.length, src: "espèces", date: r.date, side, isin, name: r.name, qty: r.qty || 0, price: r.qty ? r2(amt / r.qty) : null, net: amt, brut: null, commission: null, frais: null, fees: null });
+    // rapprochement relevé espèces / avis d'opéré : d'abord au centime, puis avec un petit écart de montant
+    const cashTrades = cashRows.filter((x) => x.kind === "achat" || x.kind === "vente"), left = [], orphans = [];
+    const near = (t, r) => !used.has(t) && t.side === r.kind && (!r.qty || Math.abs(t.qty - r.qty) < 1e-6) && daysBetween(t.date, r.date) >= -1 && daysBetween(t.date, r.date) <= 8;
+    for (const r of cashTrades) {
+      const amt = Math.abs(r.amount), m = trades.find((t) => near(t, r) && Math.abs(t.net - amt) < 0.05);
+      if (m) { used.add(m); m.cashName = r.name; learn(r.name, m.isin); } else left.push(r);
+    }
+    for (const r of left) {
+      const amt = Math.abs(r.amount);
+      const m = trades.filter((t) => near(t, r) && Math.abs(t.net - amt) <= Math.max(1, amt * 0.03)).sort((a, b) => Math.abs(a.net - amt) - Math.abs(b.net - amt))[0];
+      if (m) {
+        // l'argent réellement passé sur le compte fait foi ; l'écart avec l'avis est compté en frais
+        used.add(m); m.cashName = r.name; learn(r.name, m.isin);
+        const diff = m.side === "vente" ? r2(m.net - amt) : r2(amt - m.net);
+        m.net = amt; m.fees = r2((m.fees || 0) + diff); m.frais = r2((m.frais || 0) + diff); m.adjusted = diff;
+        continue;
+      }
+      if (!r.qty) { orphans.push(r); continue; } // ni quantité ni avis : on ne fabrique pas d'ordre, le contrôle le signale
+      const side = r.kind, isin = isinOf(r.name) || "NOM:" + nameKey(r.name);
+      trades.push({ id: "c_" + r.date + "_" + trades.length, src: "espèces", date: r.date, side, isin, name: r.name, qty: r.qty, price: r2(amt / r.qty), net: amt, brut: null, commission: null, frais: null, fees: null });
     }
     // regroupe les ISIN d'une même valeur (ex. passage au nominatif avec prime de fidélité)
     const alias = { ...(P.alias || {}) };
@@ -866,7 +880,7 @@
     const mVals = valueOn(mEnds);
     const depCum = mEnds.map((d) => r2(T.hasCash ? deposits.filter((r) => r.date <= d).reduce((s, r) => s + r.amount, 0) + (initCashDate && initCashDate <= d ? initCash : 0) + departs.filter((e) => e.date <= d).reduce((s, e) => s + e.cost, 0) : list.reduce((s, p) => s + p.flows.filter((f) => f.date <= d && f.amount < 0).reduce((a, f) => a - f.amount, 0), 0)));
     const series = mEnds.map((d, i) => ({ date: d, value: mVals[i], invested: depCum[i] }));
-    return { implied, ost, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
+    return { orphans, implied, ost, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
   }
   function setStartPosition(data, isin, account, name, qty, pru) {
     const P = portfolio(data);
