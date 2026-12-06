@@ -216,6 +216,9 @@ const GH = {
       if (r.status === 409 || r.status === 422) {
         store.saving = false;
         const cur = await GH.read(c);
+        // fichier inchangé sur GitHub : simple collision avec une autre écriture du dépôt (robot des cours…), on réessaie
+        if (cur && cur.sha === GH.sha && (GH.retry = (GH.retry || 0) + 1) <= 3) { setTimeout(GH.save, 1500 * GH.retry); return; }
+        GH.retry = 0;
         dialog("Données modifiées sur un autre appareil", `<p>Tes données ont été enregistrées depuis un autre appareil (${esc(new Date(cur.json.updatedAt).toLocaleString("fr-FR"))}) pendant que tu travaillais ici.</p><p class="soft">Choisis la version à garder.</p>`, [
           { label: "Garder celle de l'autre appareil", fn: async () => { data = cur.json; E.migrate(data); GH.sha = cur.sha; store.dirty = false; recompute(); render(); setStore("ok"); } },
           { label: "Garder celle-ci", primary: true, fn: async () => { GH.sha = cur.sha; await GH.save(); } },
@@ -224,7 +227,7 @@ const GH = {
       }
       if (r.status === 401) throw new Error("jeton refusé ou expiré (Réglages › GitHub)");
       if (!r.ok) throw new Error("GitHub a répondu " + r.status);
-      const j = await r.json(); GH.sha = j.content.sha; GH.etag = null;
+      const j = await r.json(); GH.sha = j.content.sha; GH.etag = null; GH.retry = 0;
       store.dirty = false; setStore("ok");
     } catch (e) { setStore("warn", "Non synchronisé"); toast("Enregistrement sur GitHub impossible : " + (e.message === "Failed to fetch" ? "pas de connexion" : e.message) + ". Nouvel essai à la prochaine modification."); }
     store.saving = false;

@@ -375,11 +375,18 @@ async function ghGetJson(path) {
   return { sha: meta.sha, json: JSON.parse(text || "{}") };
 }
 async function ghPutJson(path, obj, message) {
-  const c = GH.cfg(), u = ghPathUrl(path);
-  const cur = await GH.req("GET", u, null, null, c);
-  const sha = cur.ok ? (await cur.json()).sha : null;
-  const r = await GH.req("PUT", u, { message, content: GH.enc(JSON.stringify(obj, null, 1)), ...(sha ? { sha } : {}) }, null, c);
-  if (!r.ok) throw new Error("GitHub a répondu " + r.status + " en écrivant " + path);
+  const c = GH.cfg(), u = ghPathUrl(path), pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  // deux écritures simultanées dans le dépôt (enregistrement des données, robot) : GitHub répond 409, on attend et on réessaie
+  for (let k = 0; k < 4; k++) {
+    while (store.saving) await pause(300);
+    const cur = await GH.req("GET", u, null, null, c);
+    const sha = cur.ok ? (await cur.json()).sha : null;
+    const r = await GH.req("PUT", u, { message, content: GH.enc(JSON.stringify(obj, null, 1)), ...(sha ? { sha } : {}) }, null, c);
+    if (r.ok) return;
+    if (r.status !== 409 && r.status !== 422) throw new Error("GitHub a répondu " + r.status + " en écrivant " + path);
+    await pause(1500 * (k + 1));
+  }
+  throw new Error("GitHub occupé, nouvel essai à la prochaine ouverture");
 }
 async function marketDialog() {
   const m = data.settings.market || {};
