@@ -1438,6 +1438,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     for (const a of adjust) ev.push({ date: a.date, type: a.kind === "gratuite" ? "gratuite" : "depart", isin: canon(a.isin), name: a.name, qty: a.qty, cost: a.cost, adj: a.id });
     for (const t of trades) ev.push({ date: t.date, type: t.rights ? "droits" : t.side, side: t.side, isin: t.isin, name: t.name, qty: t.qty, net: t.net, fees: t.fees, t });
     for (const d of divs) ev.push({ date: d.date, type: "div", isin: d.isin, name: d.name, net: d.net, d });
+    // plusieurs avis pour un même regroupement (annonce puis exécution) : seule la date du dernier compte
+    const ratios = [], dupR = new Set();
+    for (const o of ost.filter((x) => x.effect === "ratio").sort((a, b) => (a.date > b.date ? -1 : 1))) {
+      const isin = canon(o.isin);
+      if (ratios.some((r) => r.isin === isin && r.num === o.num && r.den === o.den && Math.abs(daysBetween(r.date, o.date)) <= 180)) { dupR.add(o); continue; }
+      ratios.push({ date: o.date, type: "ratio", isin, name: o.name, num: o.num, den: o.den, ost: true, label: o.type });
+    }
+    ev.push(...ratios);
     // actions gratuites : sur la ligne de l'ISIN ; si cet ISIN n'a aucun achat, sur la ligne de la même société qui en a
     const buysOf = (i) => trades.some((t) => t.isin === i && t.side === "achat");
     const ostLog = [];
@@ -1448,17 +1456,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         if (!buysOf(target)) { const k = nameKey2(o.name); const alt = [...new Set(trades.filter((t) => t.side === "achat" && [t.name, t.cashName].some((n) => n && nameKey2(n) === k)).map((t) => t.isin))][0]; if (alt) target = alt; }
         ev.push({ date: o.date, type: "gratuite", isin: target, name: o.name, qty: o.credited, cost: 0, ost: true });
       }
-      ostLog.push({ date: o.date, type: o.type, name: o.name, isin: o.isin, effect: eff, credited: o.credited, num: o.num, den: o.den, line: target, file: o.file });
+      ostLog.push({ date: o.date, type: o.type, name: o.name, isin: o.isin, effect: eff === "ratio" && dupR.has(o) ? "doublon" : eff, credited: o.credited, num: o.num, den: o.den, line: target, file: o.file });
     }
     // une même parité n'est appliquée qu'une fois (plusieurs avis peuvent concerner le même regroupement : rompus, rappel…)
-    const ratios = [];
-    // plusieurs avis pour un même regroupement (annonce puis exécution) : seule la date du dernier compte
-    for (const o of ost.filter((x) => x.effect === "ratio").sort((a, b) => (a.date > b.date ? -1 : 1))) {
-      const isin = canon(o.isin);
-      if (ratios.some((r) => r.isin === isin && r.num === o.num && r.den === o.den && Math.abs(daysBetween(r.date, o.date)) <= 180)) continue;
-      ratios.push({ date: o.date, type: "ratio", isin, name: o.name, num: o.num, den: o.den, ost: true, label: o.type });
-    }
-    ev.push(...ratios);
+
     const applyQ = (q, e) => (e.type === "ratio" ? Math.floor((q * e.num) / e.den + 1e-9) : e.type === "vente" ? q - e.qty : e.type === "div" || e.type === "droits" ? q : q + e.qty);
     const ord = { ratio: -1, depart: 0, gratuite: 1, achat: 2, vente: 3, droits: 3.5, div: 4 };
     const sortEv = () => ev.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : ord[a.type] - ord[b.type]));
@@ -4667,7 +4668,7 @@ function renderBourse(main) {
       ${PF.stmChecks.filter((s) => !s.ok || s.hole).map((s) => `<div class="pfchk ko"><div class="h"><b>Relevé espèces ${esc(dFR(s.from))} → ${esc(dFR(s.to))}</b> <span class="st ko">${s.hole ? "relevé manquant juste avant" : s.gap ? "solde de départ différent du relevé précédent" : "ne tombe pas juste"}</span></div></div>`).join("")}
       ${PF.implied.length ? `<div class="pfchk"><div class="h"><b>Titres sans document</b> <span class="muted">déduits du relevé titres du ${esc(dFR(PF.implied[0].from))}</span></div>${PF.implied.map((e) => `<div class="r"><span>${esc(e.name)}</span><span class="muted">${esc(qtyFR(e.qty))} titre${e.qty > 1 ? "s" : ""} · ${e.late ? `apparu${e.qty > 1 ? "s" : ""} entre le ${esc(dFR(e.between[0]))} et le ${esc(dFR(e.between[1]))}${e.type === "gratuite" ? ", compté" + (e.qty > 1 ? "s" : "") + " comme action" + (e.qty > 1 ? "s" : "") + " gratuite" + (e.qty > 1 ? "s" : "") : ` · prix de revient ${esc(eur(e.qty ? e.cost / e.qty : 0))}`}` : `détenu${e.qty > 1 ? "s" : ""} avant tes premiers documents · prix de revient ${esc(eur(e.qty ? e.cost / e.qty : 0))}`}</span></div>`).join("")}<p class="sub" style="margin:6px 0 0 12px">Un avis d'opéré ou d'opération sur titres manque probablement à ces dates : importe-le pour remplacer cette estimation.</p></div>` : ""}
       ${PF.orphans.length ? `<div class="pfchk ko"><div class="h"><b>Opérations du relevé espèces sans avis d'opéré</b> <span class="st ko">${PF.orphans.length}</span></div>${PF.orphans.map((r) => `<div class="r"><span>${esc(dFR(r.date))}</span><span class="muted">${r.kind === "achat" ? "achat" : "vente"} ${esc(r.name || "")} · ${esc(eur(Math.abs(r.amount)))} · quantité illisible : ajoute l'avis d'opéré de ce jour-là</span></div>`).join("")}</div>` : ""}
-      ${PF.ostLog.length ? `<details class="pfchk"><summary><b>Opérations sur titres</b> <span class="muted">${PF.ostLog.length} · ce qu'Ardoise en a fait</span></summary>${PF.ostLog.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((o) => `<div class="r"><span>${esc(dFR(o.date))}</span><span class="muted">${esc(o.type)} · ${esc(o.name || o.isin || "")}</span><span>${o.effect === "gratuite" ? `+${esc(qtyFR(o.credited))} titre${o.credited > 1 ? "s" : ""} sur « ${esc(o.lineName || "")} »` : o.effect === "ratio" ? `${o.num} pour ${o.den} sur « ${esc(o.lineName || "")} »` : o.effect === "info" ? "information, sans effet sur les quantités" : `<span class="neg">non prise en compte</span>`}</span></div>`).join("")}</details>` : ""}
+      ${PF.ostLog.length ? `<details class="pfchk"><summary><b>Opérations sur titres</b> <span class="muted">${PF.ostLog.length} · ce qu'Ardoise en a fait</span></summary>${PF.ostLog.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((o) => `<div class="r"><span>${esc(dFR(o.date))}</span><span class="muted">${esc(o.type)} · ${esc(o.name || o.isin || "")}</span><span>${o.effect === "gratuite" ? `+${esc(qtyFR(o.credited))} titre${o.credited > 1 ? "s" : ""} sur « ${esc(o.lineName || "")} »` : o.effect === "ratio" ? `${o.num} pour ${o.den} sur « ${esc(o.lineName || "")} »` : o.effect === "doublon" ? "même regroupement, déjà compté" : o.effect === "info" ? "information, sans effet sur les quantités" : `<span class="neg">non prise en compte</span>`}</span></div>`).join("")}</details>` : ""}
       ${PF.ost.filter((o) => !o.handled).map((o) => `<div class="pfchk ko"><div class="h"><b>Opération sur titres du ${esc(dFR(o.date))}</b> <span class="st ko">non prise en compte</span></div><div class="r"><span>${esc(o.name || o.isin)}</span><span class="muted">${esc(o.type)} : envoie-moi ce document pour qu'Ardoise apprenne à le lire</span></div></div>`).join("")}
       ${(P.adjust || []).length ? `<h3 style="margin:14px 0 6px;font-size:13px">Corrections ajoutées</h3>${P.adjust.map((a) => `<div class="pfchk"><div class="r"><span>${esc(a.name)}</span><span class="muted">${a.kind === "gratuite" ? "actions gratuites" : "position d'avant tes documents"} · ${esc(qtyFR(a.qty))} au ${esc(dFR(a.date))}${a.cost ? " · " + esc(eur(a.cost)) : ""}</span><button class="btn ghost small" data-unadj="${esc(a.id)}" type="button">Retirer</button></div></div>`).join("")}` : ""}
     </section>`;
