@@ -441,8 +441,20 @@ function renderSyn(main) {
   });
 }
 
+/* ---------------------------------------------------------------- logos des banques */
+// logo pris sur le site de la banque ; à défaut, ses initiales sur sa couleur
+function bankAv(name, size) {
+  const b = E.bankInfo(name); if (!b) return "";
+  const mono = `<span class="mono">${esc(b.mono)}</span>`;
+  const inner = b.domain ? `<img src="https://icons.duckduckgo.com/ip3/${b.domain}.ico" alt="" loading="lazy" onerror="this.replaceWith(document.createRange().createContextualFragment(this.dataset.f))" data-f='${mono.replace(/'/g, "&#39;")}'>` : mono;
+  return `<span class="bkav${size ? " " + size : ""}" style="--fc:${b.color || "var(--ink3)"}" title="${esc(b.name)}" role="img" aria-label="${esc(b.name)}">${inner}</span>`;
+}
+const bankOfAsset = (id) => ((data.assets.find((a) => a.id === id) || {}).bank) || E.BANKS[id] || "";
+const bankCell = (bank) => (bank ? `<span class="bkcell">${bankAv(bank)}<span>${esc((E.bankInfo(bank) || {}).known ? E.bankInfo(bank).name : bank)}</span></span>` : `<span class="muted">–</span>`);
+
 /* ---------------------------------------------------------------- opérations */
 const accShort = (t) => E.BANK_SHORT[t.asset] || t.asset;
+const accChip = (t) => (E.bankInfo(bankOfAsset(t.asset)) ? bankAv(bankOfAsset(t.asset), "xs") : `<span class="acct">${esc(accShort(t))}</span>`);
 function rowStatus(r) {
   const t = r.t;
   if (t.type === "interne") return `<span class="tag link">entre mes comptes</span>`;
@@ -553,7 +565,7 @@ function opRow(r) {
   return `<tr class="main${neutral ? " neutral" : ""}${toClass ? " toclass" : ""}${t.ok ? "" : " unverified"}" data-id="${t.id}">
     <td><button class="vbtn ${t.ok ? "on" : ""}" data-val="${t.id}" type="button" title="${t.ok ? "Vérifiée · cliquer pour remettre à vérifier" : "Marquer comme vérifiée"}" aria-pressed="${t.ok}">${ic("check")}</button></td>
     <td class="date num">${esc(dShort(t.date))}</td>
-    <td style="min-width:0"><div class="opcell">${avatar(t, r.cat)}<div class="tx"><span class="acct">${esc(accShort(t))}</span> <span class="lbl">${esc(t.label)}</span><span class="dsk">${rowStatus(r)}${t.note ? `<div class="sub">${esc(t.note)}</div>` : ""}</span><div class="phsub">${esc(dShort(t.date))} · ${esc(accShort(t))} · <span class="${toClass ? "flagtxt" : ""}">${esc(toClass ? "À classer" : r.cat || t.cat || "")}</span>${rowStatus(r)}</div></div></div></td>
+    <td style="min-width:0"><div class="opcell">${avatar(t, r.cat)}<div class="tx">${accChip(t)} <span class="lbl">${esc(t.label)}</span><span class="dsk">${rowStatus(r)}${t.note ? `<div class="sub">${esc(t.note)}</div>` : ""}</span><div class="phsub">${esc(dShort(t.date))} · ${accChip(t)} · <span class="${toClass ? "flagtxt" : ""}">${esc(toClass ? "À classer" : r.cat || t.cat || "")}</span>${rowStatus(r)}</div></div></div></td>
     <td class="amt ${t.amount > 0 ? "in" : ""}">${esc(signed(t.amount))}</td>
     <td><select class="csel${toClass ? " flag" : ""}" aria-label="Catégorie">${catOpts(t.cat)}</select></td>
     <td><select class="tsel" aria-label="Type">${optList(typeOpts, t.type)}</select></td>
@@ -696,9 +708,18 @@ function pickFrais(id) {
 }
 
 /* ---------------------------------------------------------------- patrimoine */
-const KIND_VAR = { courant: "--c1", epargne: "--c3", bourse: "--c7", crypto: "--c4", av: "--c5", autre: "--c0" };
-const KIND_ICON = { courant: "bank", epargne: "piggy", bourse: "tag", crypto: "bolt", av: "doc", autre: "dots" };
-const KIND_LONG = { epargne: "Livret / épargne", bourse: "Bourse (PEA, compte-titres)", crypto: "Crypto", av: "Assurance vie", autre: "Autre" };
+const KIND_VAR = { courant: "--c1", epargne: "--c3", bourse: "--c7", crypto: "--c4", av: "--c5", immo: "--c2", autre: "--c0" };
+const KIND_ICON = { courant: "bank", epargne: "piggy", bourse: "tag", crypto: "bolt", av: "doc", immo: "home", autre: "dots" };
+const KIND_LONG = { epargne: "Livret / épargne", bourse: "Bourse (PEA, compte-titres)", crypto: "Crypto", av: "Assurance vie", immo: "Immobilier (SCI, apports)", autre: "Autre" };
+// apports d'un compte immobilier : ceux saisis (d'avant tes relevés) et les virements rattachés
+function apportsZone(a) {
+  const ap = E.apportsOf(data, a);
+  return `<div class="acc-zone"><div class="eyebrow">Apports · ${esc(eur(ap.total))}</div>
+    <p class="sub">La valeur de ce compte est le cumul de tes apports. Les virements de tes relevés classés vers ce compte s'ajoutent tout seuls ; ici, ajoute ceux d'avant tes relevés.</p>
+    <div class="aplist">${[...(a.apports || []).map((x) => ({ ...x, saisi: true })), ...ap.suivis.map((t) => ({ date: t.date, amount: -t.amount, label: t.label }))].sort((x, y) => (x.date < y.date ? 1 : -1)).map((x) => `<div class="apr"><span>${esc(dFR(x.date))}</span><b class="num">${esc(eur(x.amount))}</b>${x.saisi ? (ap.saisis.some((y) => y.id === x.id) ? `<button class="btn ghost small" type="button" data-apdel="${esc(x.id)}">Retirer</button>` : `<span class="muted">déjà dans tes relevés · <button class="linkbtn" type="button" data-apdel="${esc(x.id)}">retirer</button></span>`) : `<span class="muted">virement suivi</span>`}</div>`).join("") || `<p class="muted" style="margin:4px 0">Aucun apport pour l'instant.</p>`}</div>
+    <div class="acc-2" style="margin-top:8px"><label class="field">Date<input id="apD" type="date" min="2000-01-01" max="2099-12-31" value="${todayISO()}"></label><label class="field">Montant<input id="apV" type="number" step="0.01" inputmode="decimal" placeholder="0,00"></label></div>
+    <button class="btn small" id="apAdd" type="button">${ic("plus")} Ajouter l'apport</button></div>`;
+}
 /* ajouter ou modifier un compte du patrimoine ; clôture et suppression depuis la même fenêtre */
 function assetDialog(id, onCreated) {
   const a = id ? data.assets.find((x) => x.id === id) : null, an = id ? C.assetNow.find((x) => x.id === id) || {} : {};
@@ -715,15 +736,16 @@ function assetDialog(id, onCreated) {
       ${u.tx ? (others.length ? `<label class="field">Rattacher ses virements à<select id="aMove">${others.map((x) => `<option value="${esc(x.id)}"${def && x.id === def.id ? " selected" : ""}>${esc(x.name)}${x.pfAuto ? " (calculé depuis tes documents)" : ""}</option>`).join("")}</select></label>` : `<p class="sub">Crée d'abord le compte où rattacher ses virements.</p>`) : ""}
       ${!u.tx || others.length ? `<button class="btn small danger" id="aDel" type="button" style="margin-top:8px">Supprimer avec son historique</button>` : ""}`;
   };
-  const banks = [...new Set([...Object.values(E.BANKS), ...data.assets.map((x) => x.bank)].filter(Boolean))].sort((x, y) => x.localeCompare(y, "fr"));
+  const banks = [...new Set([...E.BANK_LIST.map((b) => b.name), ...data.assets.map((x) => x.bank)].filter(Boolean))];
   const today = todayISO();
   const body = `<div class="acc-form">
     <label class="field">Nom du compte<input id="aName" maxlength="60" value="${esc(a ? a.name : "")}" placeholder="Ex. Livret A Banque Populaire" autocomplete="off"></label>
-    <label class="field">Banque<input id="aBank" maxlength="40" list="aBanks" value="${esc(a ? a.bank : "")}" placeholder="Ex. Banque Populaire" autocomplete="off"><datalist id="aBanks">${banks.map((b) => `<option value="${esc(b)}">`).join("")}</datalist></label>
+    <div class="field"><label for="aBank">Banque</label><div class="bkin"><span id="aBankAv">${bankAv(a ? a.bank : "")}</span><input id="aBank" maxlength="40" value="${esc(a ? a.bank : "")}" placeholder="Tape les premières lettres" autocomplete="off"></div><div class="bkpick" id="aBankPick"></div></div>
     ${a && a.fromStatements ? `<div class="field"><span>Type</span><div class="muted">Compte courant · suivi par tes relevés</div></div>`
       : `<label class="field">Type<select id="aKind">${E.ASSET_KINDS_USER.map((k) => `<option value="${k}"${(a ? a.kind : "epargne") === k ? " selected" : ""}>${esc(KIND_LONG[k])}</option>`).join("")}</select></label>`}
-    ${!a ? `<div class="acc-2"><label class="field">Valeur<input id="aVal" type="number" step="0.01" inputmode="decimal" placeholder="0,00"></label><label class="field">au<input id="aDate" type="date" min="2000-01-01" max="2099-12-31" value="${monthEndBefore(today)}"></label></div>
-      <p class="sub" style="margin:0">Facultatif. Mets le solde d'un relevé que tu as sous la main, par exemple en fin de mois : Ardoise reconstitue les mois d'avant à partir de tes virements. Un livret tout neuf : laisse vide.</p>` : ""}
+    ${!a ? `<p class="sub" id="aImmoNote" style="margin:0" hidden>Sa valeur sera le cumul de tes apports : tu les ajoutes juste après, avec leur date. Les virements de tes relevés vers ce compte s'y ajouteront tout seuls.</p><div id="aValBox"><div class="acc-2"><label class="field">Valeur<input id="aVal" type="number" step="0.01" inputmode="decimal" placeholder="0,00"></label><label class="field">au<input id="aDate" type="date" min="2000-01-01" max="2099-12-31" value="${monthEndBefore(today)}"></label></div>
+      <p class="sub" style="margin:0">Facultatif. Mets le solde d'un relevé que tu as sous la main, par exemple en fin de mois : Ardoise reconstitue les mois d'avant à partir de tes virements. Un livret tout neuf : laisse vide.</p></div>` : ""}
+    ${a && a.kind === "immo" ? apportsZone(a) : ""}
     ${a ? (a.closed ? `<div class="acc-zone"><div class="eyebrow">Clôturé le ${esc(dFR(a.closed))}</div><p class="sub">Sa valeur est à 0 depuis cette date ; son historique reste dans la courbe.</p><button class="btn small" id="aReopen" type="button">Rouvrir le compte</button></div>`
       : `<div class="acc-zone"><div class="eyebrow">Clôturer</div><p class="sub">Le compte passe à 0 à cette date et rejoint « Comptes clôturés ». Son historique est gardé.</p><div class="row"><input id="aClose" type="date" min="2000-01-01" max="2099-12-31" value="${today}" aria-label="Date de clôture"><button class="btn small" id="aCloseBtn" type="button">Clôturer</button></div>${a.fromStatements ? "" : `<p class="sub" style="margin-top:6px">Pense à classer le virement de fermeture « Épargne / placement » vers ce compte : les intérêts versés ce jour-là y compris, il ne restera rien.</p>`}</div>`) : ""}
     ${a ? `<div class="acc-zone"><div class="eyebrow">Supprimer</div>${delZone()}</div>` : ""}
@@ -736,7 +758,21 @@ function assetDialog(id, onCreated) {
     if (vs !== "" && !Number.isFinite(v)) { toast("Valeur incorrecte."); return true; }
     const r = E.addAsset(data, { ...form(), value: v, date: $("#aDate").value }); if (r.error) { toast(r.error); return true; }
     after("Compte ajouté."); if (onCreated) onCreated(r.id);
+    if (form().kind === "immo") setTimeout(() => assetDialog(r.id), 60);
   } }]);
+  // banque : suggestions avec logos pendant la frappe
+  const bIn = $("#aBank"), bPick = $("#aBankPick"), bAv = $("#aBankAv");
+  const showBanks = () => {
+    const q = E.util.norm(bIn.value || ""), list = banks.filter((b) => !q || E.util.norm(b).includes(q) || (E.bankInfo(b) && E.util.norm(E.bankInfo(b).name).includes(q)));
+    bPick.innerHTML = document.activeElement === bIn ? list.slice(0, 8).map((b) => `<button type="button" class="bkopt" data-bk="${esc(b)}">${bankAv(b)}<span>${esc(b)}</span></button>`).join("") : "";
+    bAv.innerHTML = bankAv(bIn.value);
+  };
+  bIn.oninput = showBanks; bIn.onfocus = showBanks; bIn.onblur = () => setTimeout(showBanks, 180);
+  bPick.onmousedown = (e) => e.preventDefault();
+  bPick.onclick = (e) => { const b = e.target.closest("[data-bk]"); if (!b) return; bIn.value = b.dataset.bk; bIn.blur(); showBanks(); };
+  const kSel = $("#aKind"); if (kSel && !a) kSel.onchange = () => { const im = kSel.value === "immo"; $("#aValBox").hidden = im; $("#aImmoNote").hidden = !im; };
+  $$("[data-apdel]").forEach((b) => (b.onclick = () => { E.delApport(data, id, b.dataset.apdel); after("Apport retiré."); assetDialog(id); }));
+  const apA = $("#apAdd"); if (apA) apA.onclick = () => { const v = parseFloat(String($("#apV").value).replace(/\s/g, "").replace(",", ".")); const r = E.addApport(data, id, $("#apD").value, v); if (r.error) return toast(r.error); after("Apport ajouté."); assetDialog(id); };
   if (!a) setTimeout(() => $("#aName").focus(), 30);
   const cb = $("#aCloseBtn"); if (cb) cb.onclick = () => { const r = E.closeAsset(data, id, $("#aClose").value); if (r.error) return toast(r.error); done("Compte clôturé au " + dFR($("#aClose").value) + "."); };
   const ro = $("#aReopen"); if (ro) ro.onclick = () => { E.reopenAsset(data, id); done("Compte rouvert."); };
@@ -746,6 +782,7 @@ function assetDialog(id, onCreated) {
     done(mv ? "Compte supprimé, ses virements sont rattachés à « " + (mv.options[mv.selectedIndex] || {}).text + " »." : "Compte supprimé.");
   };
 }
+const immoSub = (a) => { const x = data.assets.find((y) => y.id === a.id) || a, ap = E.apportsOf(data, x), n = ap.saisis.length + ap.suivis.length; return n ? `Cumul de tes apports · ${n} apport${n > 1 ? "s" : ""}${ap.suivis.length ? `, dont ${ap.suivis.length} virement${ap.suivis.length > 1 ? "s" : ""} suivi${ap.suivis.length > 1 ? "s" : ""}` : ""}` : "Ajoute tes apports pour lui donner sa valeur"; };
 function renderPat(main) {
   const A = C.assetNow, total = A.reduce((s, a) => s + a.value, 0);
   const fam = {}; for (const a of A) fam[a.kind] = (fam[a.kind] || 0) + a.value;
@@ -768,13 +805,13 @@ function renderPat(main) {
     <section class="panel pad" style="margin-top:14px">
       <div class="chart-head"><div><div class="ttl"><h2>Mes comptes</h2>${IBTN}</div><div class="sub infotxt" hidden>Comment ça marche : les comptes courants suivent tes relevés. Pour un livret, saisis une valeur de départ (idéalement au ${esc(dFR(E.util.isoAdd(data.startDate, -1)))}) : chaque virement vers ou depuis ce livret s'y ajoute tout seul ; il suffit d'ajouter une valeur une fois par an, après le versement des intérêts. Pour le PEA, le compte-titres, l'assurance vie et la crypto, la valeur bouge avec les marchés : saisis la valeur affichée dans l'appli une fois par mois. Touche un compte pour le renommer, changer son type, le clôturer ou le supprimer.</div></div><button class="btn small primary" id="addAcc" type="button">${ic("plus")} Ajouter un compte</button></div>
       <div class="tablewrap"><table class="assets stack"><thead><tr><th>Actif</th><th>Établissement</th><th style="text-align:right">Valeur</th><th>Mettre à jour</th></tr></thead><tbody>
-      ${live.map((a) => `<tr><td><div class="opcell"><span class="av sm" style="--fc:var(${KIND_VAR[a.kind]})">${ic(KIND_ICON[a.kind] || "dots")}</span><div><button class="accname" data-aedit="${a.id}" type="button" title="Modifier, clôturer ou supprimer">${esc(a.name)} ${ic("edit")}</button><div class="sub">${a.fromStatements ? "Solde recalculé depuis tes relevés" : a.pfAuto ? "Calculé depuis tes documents PEA (positions au dernier cours connu + espèces)" : a.lastVal ? `Valeur saisie au ${esc(dFR(a.lastVal.date))} : ${esc(eur(a.lastVal.value))}${a.flowsSince ? ` · versements depuis ${esc(signed(a.flowsSince))}` : ""}${a.backFrom ? (a.kind === "epargne" ? ` · mois d'avant reconstitués` : ` · avant le ${esc(dFR(a.backFrom))}, estimé à cours stables`) : ""}` : a.flowsSince ? `Versements suivis ${esc(signed(a.flowsSince))} · valeur à saisir` : "Valeur à saisir"}</div></div></div></td>
-        <td class="soft">${esc(a.bank)}</td><td class="v">${esc(eur(a.value))}</td>
-        <td>${a.fromStatements ? `<span class="muted">automatique</span>` : a.pfAuto ? `<button class="btn small" data-go="bourse" type="button">Voir la page Bourse</button>` : `<div class="row"><input type="number" step="0.01" inputmode="decimal" placeholder="Valeur" data-av="${a.id}" aria-label="Valeur de ${esc(a.name)}"><input type="date" min="2000-01-01" max="2099-12-31" value="${todayISO()}" data-ad="${a.id}" aria-label="Date"><button class="btn small" data-as="${a.id}" type="button">Enregistrer</button></div>`}</td></tr>`).join("")}
+      ${live.map((a) => `<tr><td><div class="opcell"><span class="av sm" style="--fc:var(${KIND_VAR[a.kind]})">${ic(KIND_ICON[a.kind] || "dots")}</span><div><button class="accname" data-aedit="${a.id}" type="button" title="Modifier, clôturer ou supprimer">${esc(a.name)} ${ic("edit")}</button><div class="sub">${a.fromStatements ? "Solde recalculé depuis tes relevés" : a.kind === "immo" && !a.lastVal ? immoSub(a) : a.pfAuto ? "Calculé depuis tes documents PEA (positions au dernier cours connu + espèces)" : a.lastVal ? `Valeur saisie au ${esc(dFR(a.lastVal.date))} : ${esc(eur(a.lastVal.value))}${a.flowsSince ? ` · versements depuis ${esc(signed(a.flowsSince))}` : ""}${a.backFrom ? (a.kind === "epargne" ? ` · mois d'avant reconstitués` : ` · avant le ${esc(dFR(a.backFrom))}, estimé à cours stables`) : ""}` : a.flowsSince ? `Versements suivis ${esc(signed(a.flowsSince))} · valeur à saisir` : "Valeur à saisir"}</div></div></div></td>
+        <td class="soft">${bankCell(a.bank)}</td><td class="v">${esc(eur(a.value))}</td>
+        <td>${a.fromStatements ? `<span class="muted">automatique</span>` : a.kind === "immo" && !a.lastVal ? `<button class="btn small" data-aedit="${a.id}" type="button">${ic("plus")} Ajouter un apport</button>` : a.pfAuto ? `<button class="btn small" data-go="bourse" type="button">Voir la page Bourse</button>` : `<div class="row"><input type="number" step="0.01" inputmode="decimal" placeholder="Valeur" data-av="${a.id}" aria-label="Valeur de ${esc(a.name)}"><input type="date" min="2000-01-01" max="2099-12-31" value="${todayISO()}" data-ad="${a.id}" aria-label="Date"><button class="btn small" data-as="${a.id}" type="button">Enregistrer</button></div>`}</td></tr>`).join("")}
       </tbody></table></div>
       ${live.length ? "" : `<p class="muted" style="margin:10px 0 0">Aucun compte pour l'instant : importe un relevé ou ajoute un compte.</p>`}
     </section>
-    ${shut.length ? `<section class="panel pad" style="margin-top:14px"><h2>Comptes clôturés</h2><div class="tablewrap"><table class="assets stack"><tbody>${shut.map((a) => `<tr><td><div class="opcell"><span class="av sm" style="--fc:var(--ink3)">${ic(KIND_ICON[a.kind] || "dots")}</span><div><button class="accname" data-aedit="${a.id}" type="button">${esc(a.name)} ${ic("edit")}</button><div class="sub">Clôturé le ${esc(dFR(a.closed))}</div></div></div></td><td class="soft">${esc(a.bank)}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
+    ${shut.length ? `<section class="panel pad" style="margin-top:14px"><h2>Comptes clôturés</h2><div class="tablewrap"><table class="assets stack"><tbody>${shut.map((a) => `<tr><td><div class="opcell"><span class="av sm" style="--fc:var(--ink3)">${ic(KIND_ICON[a.kind] || "dots")}</span><div><button class="accname" data-aedit="${a.id}" type="button">${esc(a.name)} ${ic("edit")}</button><div class="sub">Clôturé le ${esc(dFR(a.closed))}</div></div></div></td><td class="soft">${bankCell(a.bank)}</td></tr>`).join("")}</tbody></table></div></section>` : ""}
     ${data.valuations.length ? `<section class="panel pad" style="margin-top:14px"><h2>Historique des valorisations</h2><div class="tablewrap"><table class="assets stack"><tbody>${data.valuations.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((v) => `<tr><td>${esc(dFR(v.date))}</td><td>${esc((data.assets.find((a) => a.id === v.asset) || {}).name || v.asset)}</td><td class="v">${esc(eur(v.value))}</td><td><button class="btn ghost small" data-vdel="${esc(v.asset + "|" + v.date)}" type="button">Supprimer</button></td></tr>`).join("")}</tbody></table></div></section>` : ""}`;
   $$("[data-as]").forEach((b) => (b.onclick = () => {
     const id = b.dataset.as, v = parseFloat(String($(`[data-av="${id}"]`).value).replace(",", ".")), d = $(`[data-ad="${id}"]`).value;
@@ -791,7 +828,7 @@ function renderPat(main) {
 }
 function drawPatArea() {
   const box = $("#patArea"); if (!box) return; box.innerHTML = "";
-  const pts = plotDays(), kinds = ["courant", "epargne", "av", "bourse", "crypto", "autre"];
+  const pts = plotDays(), kinds = ["courant", "epargne", "av", "bourse", "crypto", "immo", "autre"];
   const val = (p, k) => (k === "courant" ? p.treso : Math.max(0, p[k] || 0));
   const W = Math.max(320, box.clientWidth || 900), H = 240, L = 54, R = 12, T = 10, B = 26;
   const ticks = niceTicks(0, Math.max(1, ...pts.map((p) => kinds.reduce((s, k) => s + Math.max(0, val(p, k)), 0))), 4);

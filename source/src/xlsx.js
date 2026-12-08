@@ -102,12 +102,12 @@
       const r = i + 2, v0 = b0 ? d[b0.id] || 0 : 0;
       return [
         { v: d.date, t: "d", s: "A2" }, { v: v0, s: "B2" }, { v: Math.round((d.treso - v0) * 100) / 100, s: "C2" },
-        { f: `B${r}+C${r}`, v: d.treso, s: "D2" }, { v: d.epargne, s: "E2" }, { v: d.bourse, s: "F2" }, { v: d.crypto, s: "G2" },
+        { f: `B${r}+C${r}`, v: d.treso, s: "D2" }, { v: d.epargne, s: "E2" }, { v: d.bourse, s: "F2" }, { v: Math.round((d.patrimoine - d.treso - d.epargne - d.bourse) * 100) / 100, s: "G2" },
         { f: `D${r}+E${r}+F${r}+G${r}`, v: d.patrimoine, s: "H2" },
       ];
     });
     let x4b = fillSheet(x4, 1, drows, s4);
-    x4b = setHeaderCells(x4b, { B1: { v: b0 ? b0.name : "Compte principal", t: "s", s: "B1" }, C1: { v: bk.length === 2 ? bk[1].name : "Autres comptes", t: "s", s: "C1" } }, s4);
+    x4b = setHeaderCells(x4b, { B1: { v: b0 ? b0.name : "Compte principal", t: "s", s: "B1" }, C1: { v: bk.length === 2 ? bk[1].name : "Autres comptes", t: "s", s: "C1" }, G1: { v: "Autres placements", t: "s", s: "G1" } }, s4);
     zip.file(path(4), x4b);
 
     // ---------- Tableau de bord (sheet1) ----------

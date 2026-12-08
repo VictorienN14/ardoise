@@ -68,8 +68,52 @@
   // banques dont Ardoise lit les relevés : nom complet et nom court
   const BANKS = { sg: "Société Générale", revolut: "Revolut", boursobank: "BoursoBank", ca: "Crédit Agricole", bpce: "Banque Populaire" };
   const BANK_SHORT = { sg: "SG", revolut: "Revolut", boursobank: "Bourso", ca: "CA", bpce: "BP" };
-  const ASSET_KIND_LABEL = { courant: "Trésorerie", epargne: "Livrets", bourse: "Bourse", crypto: "Crypto", av: "Assurance vie", autre: "Autres" };
-  const ASSET_KINDS_USER = ["epargne", "bourse", "crypto", "av", "autre"];
+  const ASSET_KIND_LABEL = { courant: "Trésorerie", epargne: "Livrets", bourse: "Bourse", crypto: "Crypto", av: "Assurance vie", immo: "Immobilier", autre: "Autres" };
+  const ASSET_KINDS_USER = ["epargne", "bourse", "crypto", "av", "immo", "autre"];
+  // banques, banques en ligne, néobanques, courtiers et assureurs courants en France : logo (site) et couleur de marque
+  const BANK_LIST = [
+    ["Société Générale", "societegenerale.fr", "#e60028", "SG", /soci[eé]t[eé] g[eé]n[eé]rale|^sg$|cr[eé]dit du nord/],
+    ["BNP Paribas", "mabanque.bnpparibas", "#00915a", "BNP", /bnp/],
+    ["Crédit Agricole", "credit-agricole.fr", "#009597", "CA", /cr[eé]dit agricole|^ca$/],
+    ["LCL", "lcl.fr", "#1b3c8a", "LCL", /^lcl|cr[eé]dit lyonnais/],
+    ["Banque Populaire", "banquepopulaire.fr", "#0060a9", "BP", /banque populaire|^bp$/],
+    ["Caisse d'Épargne", "caisse-epargne.fr", "#d6001c", "CE", /caisse d.[eé]pargne/],
+    ["Crédit Mutuel", "creditmutuel.fr", "#0067ad", "CM", /cr[eé]dit mutuel/],
+    ["CIC", "cic.fr", "#2d3f8f", "CIC", /^cic/],
+    ["La Banque Postale", "labanquepostale.fr", "#11397a", "LBP", /banque postale|^lbp$/],
+    ["BRED", "bred.fr", "#00387b", "BRED", /^bred/],
+    ["HSBC", "hsbc.fr", "#db0011", "HSBC", /hsbc|^ccf$/],
+    ["BoursoBank", "boursobank.com", "#d10a6b", "B", /bourso/],
+    ["Fortuneo", "fortuneo.fr", "#3bb08f", "F", /fortuneo/],
+    ["Hello bank!", "hellobank.fr", "#00a6d6", "H", /hello ?bank/],
+    ["Monabanq", "monabanq.com", "#6a1b9a", "M", /monabanq/],
+    ["BforBank", "bforbank.com", "#1c1c3c", "B4B", /bforbank/],
+    ["Revolut", "revolut.com", "#191c1f", "R", /revolut/],
+    ["N26", "n26.com", "#36a18b", "N26", /^n26/],
+    ["Qonto", "qonto.com", "#1d1d1b", "Q", /qonto/],
+    ["Shine", "shine.fr", "#5e4fe0", "S", /^shine/],
+    ["Nickel", "nickel.eu", "#ff5a00", "N", /^nickel/],
+    ["Sumeria (Lydia)", "sumeria.eu", "#00a5e0", "S", /sumeria|lydia/],
+    ["Trade Republic", "traderepublic.com", "#111111", "TR", /trade ?republic/],
+    ["Degiro", "degiro.fr", "#00a1de", "D", /degiro/],
+    ["Saxo", "saxo.com", "#003469", "S", /saxo/],
+    ["Interactive Brokers", "interactivebrokers.com", "#d81222", "IB", /interactive brokers|^ibkr/],
+    ["Bourse Direct", "boursedirect.fr", "#003c71", "BD", /bourse direct/],
+    ["Linxea", "linxea.com", "#e8562a", "L", /linxea/],
+    ["Yomoni", "yomoni.fr", "#f29100", "Y", /yomoni/],
+    ["Amundi", "amundi-ee.com", "#002f5f", "A", /amundi/],
+    ["Generali", "generali.fr", "#c21b17", "G", /generali/],
+    ["AXA", "axa.fr", "#00008f", "AXA", /^axa/],
+    ["Binance", "binance.com", "#f0b90b", "B", /binance/],
+    ["Coinbase", "coinbase.com", "#0052ff", "C", /coinbase/],
+  ].map(([name, domain, color, mono, re]) => ({ name, domain, color, mono, re }));
+  function bankInfo(name) {
+    const n = String(name || "").trim(); if (!n) return null;
+    const k = BANK_LIST.find((b) => b.re.test(n.toLowerCase()));
+    if (k) return { name: k.name, domain: k.domain, color: k.color, mono: k.mono, known: true };
+    const w = n.replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter((x) => x.length > 1 || /\d/.test(x));
+    return { name: n, domain: null, color: null, mono: (w.length > 1 ? w.slice(0, 2).map((x) => x[0]) : [n.slice(0, 2)]).join("").toUpperCase(), known: false };
+  }
 
   function emptyData(startDate) {
     return {
@@ -1930,6 +1974,15 @@
       const vals = data.valuations.filter((v) => v.asset === a.id).sort((x, y) => (x.date < y.date ? -1 : 1));
       const flows = {};
       for (const t of data.tx) if (t.cp === a.id && t.type === "epargne") flows[t.date] = r2((flows[t.date] || 0) - t.amount);
+      // immobilier sans valeur estimée : la valeur est le cumul des apports (saisis + virements rattachés)
+      if (a.kind === "immo" && !vals.length) {
+        const ap = apportsOf(data, a), add = {}; let v = 0;
+        for (const x of ap.saisis) { if (x.date < days[0]) v += x.amount; else add[x.date] = (add[x.date] || 0) + x.amount; }
+        for (const t of ap.suivis) { if (t.date < days[0]) v -= t.amount; }
+        const s = []; v = r2(v);
+        for (const d of days) { v = r2(v + (add[d] || 0) + (flows[d] || 0)); s.push(a.closed && d >= a.closed ? 0 : v); }
+        assetSeries[a.id] = s; continue;
+      }
       const byDate = {};
       for (const x of vals) byDate[x.date] = x.value;
       // valorisation antérieure au début du suivi : point de départ
@@ -1953,11 +2006,11 @@
     }
     const stmtAssets = [...new Set(subIds.map((s) => data.subs[s].asset))];
     const daily = days.map((d, i) => {
-      const o = { date: d, sg: 0, revolut: 0, treso: 0, epargne: 0, bourse: 0, crypto: 0, av: 0, autre: 0, patrimoine: 0 };
+      const o = { date: d, sg: 0, revolut: 0, treso: 0, epargne: 0, bourse: 0, crypto: 0, av: 0, immo: 0, autre: 0, patrimoine: 0 };
       for (const s of subIds) { const a = data.subs[s].asset; o[a] = r2((o[a] || 0) + (perSub[s][i] || 0)); }
       o.treso = r2(stmtAssets.reduce((s, id) => s + (o[id] || 0), 0));
       for (const a of assets) if (!a.fromStatements) { o[a.kind] = r2((o[a.kind] || 0) + assetSeries[a.id][i]); }
-      o.patrimoine = r2(o.treso + o.epargne + o.av + o.bourse + o.crypto + o.autre);
+      o.patrimoine = r2(o.treso + o.epargne + o.av + o.bourse + o.crypto + o.immo + o.autre);
       return o;
     });
     // valeur actuelle de chaque actif
@@ -2043,7 +2096,28 @@
   }
 
   /* ---------------------------------------------------------------- comptes du patrimoine */
+  // apports d'un compte immobilier : saisis à la main (avant tes relevés) et virements rattachés ;
+  // un apport saisi qui double un virement rattaché (même montant à 5 jours près) n'est compté qu'une fois
+  function apportsOf(data, a) {
+    const suivis = data.tx.filter((t) => t.cp === a.id && t.type === "epargne");
+    const saisis = (a.apports || []).filter((x) => !suivis.some((t) => Math.abs(-t.amount - x.amount) < 0.01 && Math.abs(daysBetween(t.date, x.date)) <= 5));
+    const doublons = (a.apports || []).length - saisis.length;
+    const total = r2(saisis.reduce((s, x) => s + x.amount, 0) - suivis.reduce((s, t) => s + t.amount, 0));
+    return { saisis, suivis, doublons, total };
+  }
+  function addApport(data, id, date, amount) {
+    const a = data.assets.find((x) => x.id === id); if (!a) return { error: "Compte introuvable." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return { error: "Date incorrecte." };
+    const v = r2(+amount); if (!Number.isFinite(v) || !v) return { error: "Montant incorrect." };
+    a.apports = a.apports || []; a.apports.push({ id: uid("ap_"), date, amount: v }); a.apports.sort((x, y) => (x.date < y.date ? -1 : 1));
+    return {};
+  }
+  function delApport(data, id, apId) {
+    const a = data.assets.find((x) => x.id === id); if (!a) return { error: "Compte introuvable." };
+    a.apports = (a.apports || []).filter((x) => x.id !== apId); return {};
+  }
   function assetUsed(data, id) {
+    const a = data.assets.find((x) => x.id === id); if (a && (a.apports || []).length) return true;
     return data.valuations.some((v) => v.asset === id) || data.tx.some((t) => t.cp === id || t.asset === id) || Object.values(data.subs).some((s) => s.asset === id);
   }
   function cleanAsset(f) {
@@ -2075,7 +2149,7 @@
   }
   function reopenAsset(data, id) { const a = data.assets.find((x) => x.id === id); if (a) delete a.closed; return {}; }
   function assetUsage(data, id) {
-    return { vals: data.valuations.filter((v) => v.asset === id).length, tx: data.tx.filter((t) => t.cp === id || t.asset === id).length, subs: Object.values(data.subs).filter((s) => s.asset === id).length };
+    return { vals: data.valuations.filter((v) => v.asset === id).length + ((data.assets.find((x) => x.id === id) || {}).apports || []).length, tx: data.tx.filter((t) => t.cp === id || t.asset === id).length, subs: Object.values(data.subs).filter((s) => s.asset === id).length };
   }
   // supprime un compte ; avec force, efface aussi ses valeurs saisies et rattache ses virements à moveTo
   function deleteAsset(data, id, opts) {
@@ -2096,7 +2170,7 @@
 
 
   const api = {
-    changeStart, assetUsed, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, assetUsage, ASSET_KINDS_USER,
+    changeStart, assetUsed, apportsOf, addApport, delApport, BANK_LIST, bankInfo, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, assetUsage, ASSET_KINDS_USER,
     SECTORS, lineLook, addLinePrice, delLinePrice, portfolio, importOrder, importPea, addAdjust, delAdjust, xirr, computePortfolio, setStartPosition, KNOWN_TICKERS,
     TYPES, TYPE_LABEL, BANKS, BANK_SHORT, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,
     DEFAULT_FAMILIES, DEFAULT_CATEGORIES, cats, fams, famOf, famInfo, catInfo, knownCat,
