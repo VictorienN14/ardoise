@@ -446,7 +446,8 @@ function renderSyn(main) {
 function bankAv(name, size) {
   const b = E.bankInfo(name); if (!b) return "";
   const mono = `<span class="mono">${esc(b.mono)}</span>`;
-  const inner = b.domain ? `<img src="https://icons.duckduckgo.com/ip3/${b.domain}.ico" alt="" loading="lazy" onerror="this.replaceWith(document.createRange().createContextualFragment(this.dataset.f))" data-f='${mono.replace(/'/g, "&#39;")}'>` : mono;
+  // logo en 64 px ; une icône trop petite (ou l'icône par défaut du service) cède la place aux initiales
+  const inner = b.domain ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(b.domain)}&sz=64" alt="" loading="lazy" onload="if(this.naturalWidth<24)this.onerror()" onerror="this.onerror=null;this.replaceWith(document.createRange().createContextualFragment(this.dataset.f))" data-f='${mono.replace(/'/g, "&#39;")}'>` : mono;
   return `<span class="bkav${size ? " " + size : ""}" style="--fc:${b.color || "var(--ink3)"}" title="${esc(b.name)}" role="img" aria-label="${esc(b.name)}">${inner}</span>`;
 }
 const bankOfAsset = (id) => ((data.assets.find((a) => a.id === id) || {}).bank) || E.BANKS[id] || "";
@@ -764,7 +765,7 @@ function assetDialog(id, onCreated) {
   const bIn = $("#aBank"), bPick = $("#aBankPick"), bAv = $("#aBankAv");
   const showBanks = () => {
     const q = E.util.norm(bIn.value || ""), list = banks.filter((b) => !q || E.util.norm(b).includes(q) || (E.bankInfo(b) && E.util.norm(E.bankInfo(b).name).includes(q)));
-    bPick.innerHTML = document.activeElement === bIn ? list.slice(0, 8).map((b) => `<button type="button" class="bkopt" data-bk="${esc(b)}">${bankAv(b)}<span>${esc(b)}</span></button>`).join("") : "";
+    bPick.innerHTML = document.activeElement === bIn ? list.map((b) => `<button type="button" class="bkopt" data-bk="${esc(b)}">${bankAv(b)}<span>${esc(b)}</span></button>`).join("") : "";
     bAv.innerHTML = bankAv(bIn.value);
   };
   bIn.oninput = showBanks; bIn.onfocus = showBanks; bIn.onblur = () => setTimeout(showBanks, 180);

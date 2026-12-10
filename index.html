@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://icons.duckduckgo.com; font-src 'self' data:; connect-src 'self' https://api.github.com https://eodhd.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://icons.duckduckgo.com https://www.google.com https://*.gstatic.com; font-src 'self' data:; connect-src 'self' https://api.github.com https://eodhd.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1">
 <title>Ardoise</title>
 <meta name="theme-color" content="#1A2A70">
@@ -401,11 +401,11 @@ tr.mark td{padding:6px 10px;background:var(--good-soft);color:var(--good);font-s
 .mixr i{width:10px;height:10px;border-radius:3px}.mixr b{font-variant-numeric:tabular-nums}.mixr .p{color:var(--ink3);text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:900px){.pfmix{grid-template-columns:1fr;gap:18px}.mixbox{border-left:0;padding-left:0;border-top:1px solid var(--line2);padding-top:16px}}
 .bkav{width:26px;height:26px;border-radius:7px;display:inline-grid;place-items:center;flex:none;overflow:hidden;background:#fff;border:1px solid var(--line);vertical-align:middle}
-.bkav img{width:18px;height:18px}.bkav .mono{width:100%;height:100%;display:grid;place-items:center;background:var(--fc);color:#fff;font:700 9.5px/1 var(--font-d);letter-spacing:-.02em}
+.bkav img{width:20px;height:20px;border-radius:4px}.bkav .mono{width:100%;height:100%;display:grid;place-items:center;background:var(--fc);color:#fff;font:700 9.5px/1 var(--font-d);letter-spacing:-.02em}
 .bkav.xs{width:18px;height:18px;border-radius:5px}.bkav.xs img{width:13px;height:13px}.bkav.xs .mono{font-size:7px}
 .bkcell{display:inline-flex;align-items:center;gap:8px;min-width:0}
 .bkin{display:flex;align-items:center;gap:8px}.bkin input{flex:1;min-width:0}.bkin #aBankAv:empty{display:none}
-.bkpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px;margin-top:6px}.bkpick:empty{display:none}
+.bkpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px;margin-top:6px;max-height:232px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}.bkpick:empty{display:none}
 .bkopt{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 7px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;text-align:left}.bkopt:hover{border-color:var(--ink3)}
 .aplist{display:flex;flex-direction:column}.apr{display:grid;grid-template-columns:96px 1fr auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line2);font-size:13.5px}.apr .num{text-align:right}
 .sectfam{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:10px 0 5px}
@@ -825,17 +825,27 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const ASSET_KINDS_USER = ["epargne", "bourse", "crypto", "av", "immo", "autre"];
   // banques, banques en ligne, néobanques, courtiers et assureurs courants en France : logo (site) et couleur de marque
   const BANK_LIST = [
-    ["Société Générale", "societegenerale.fr", "#e60028", "SG", /soci[eé]t[eé] g[eé]n[eé]rale|^sg$|cr[eé]dit du nord/],
+    // réseaux (les plus précis d'abord : Crédit Mutuel de Bretagne avant Crédit Mutuel…)
+    ["Société Générale", "particuliers.sg.fr", "#e60028", "SG", /soci[eé]t[eé] g[eé]n[eé]rale|^sg$|cr[eé]dit du nord/],
     ["BNP Paribas", "mabanque.bnpparibas", "#00915a", "BNP", /bnp/],
     ["Crédit Agricole", "credit-agricole.fr", "#009597", "CA", /cr[eé]dit agricole|^ca$/],
     ["LCL", "lcl.fr", "#1b3c8a", "LCL", /^lcl|cr[eé]dit lyonnais/],
     ["Banque Populaire", "banquepopulaire.fr", "#0060a9", "BP", /banque populaire|^bp$/],
     ["Caisse d'Épargne", "caisse-epargne.fr", "#d6001c", "CE", /caisse d.[eé]pargne/],
-    ["Crédit Mutuel", "creditmutuel.fr", "#0067ad", "CM", /cr[eé]dit mutuel/],
+    ["Crédit Mutuel de Bretagne", "cmb.fr", "#d71920", "CMB", /cr[eé]dit mutuel de bretagne|^cmb$|ark[eé]a/],
+    ["Crédit Mutuel Sud-Ouest", "cmso.com", "#e3001b", "CMSO", /cr[eé]dit mutuel du sud|cmso/],
+    ["Crédit Mutuel", "creditmutuel.fr", "#0067ad", "CM", /cr[eé]dit mutuel|^cm$/],
     ["CIC", "cic.fr", "#2d3f8f", "CIC", /^cic/],
     ["La Banque Postale", "labanquepostale.fr", "#11397a", "LBP", /banque postale|^lbp$/],
     ["BRED", "bred.fr", "#00387b", "BRED", /^bred/],
-    ["HSBC", "hsbc.fr", "#db0011", "HSBC", /hsbc|^ccf$/],
+    ["Crédit Coopératif", "credit-cooperatif.coop", "#c8102e", "CC", /cr[eé]dit coop[eé]ratif/],
+    ["CCF", "ccf.fr", "#0b2d4f", "CCF", /^ccf/],
+    ["HSBC", "hsbc.fr", "#db0011", "HSBC", /hsbc/],
+    ["Banque Palatine", "palatine.fr", "#002f6c", "P", /palatine/],
+    ["Société Marseillaise de Crédit", "smc.fr", "#00498f", "SMC", /marseillaise|^smc$/],
+    ["Milleis", "milleis.fr", "#1e2a4a", "M", /milleis/],
+    ["Banque Transatlantique", "banquetransatlantique.com", "#0a2240", "BT", /transatlantique/],
+    // banques en ligne et néobanques
     ["BoursoBank", "boursobank.com", "#d10a6b", "B", /bourso/],
     ["Fortuneo", "fortuneo.fr", "#3bb08f", "F", /fortuneo/],
     ["Hello bank!", "hellobank.fr", "#00a6d6", "H", /hello ?bank/],
@@ -843,22 +853,52 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     ["BforBank", "bforbank.com", "#1c1c3c", "B4B", /bforbank/],
     ["Revolut", "revolut.com", "#191c1f", "R", /revolut/],
     ["N26", "n26.com", "#36a18b", "N26", /^n26/],
-    ["Qonto", "qonto.com", "#1d1d1b", "Q", /qonto/],
-    ["Shine", "shine.fr", "#5e4fe0", "S", /^shine/],
+    ["Wise", "wise.com", "#163300", "W", /^wise|transferwise/],
+    ["bunq", "bunq.com", "#3394d7", "b", /^bunq/],
+    ["Vivid", "vivid.money", "#111111", "V", /^vivid/],
+    ["Green-Got", "green-got.com", "#1d4d3a", "GG", /green.?got/],
     ["Nickel", "nickel.eu", "#ff5a00", "N", /^nickel/],
     ["Sumeria (Lydia)", "sumeria.eu", "#00a5e0", "S", /sumeria|lydia/],
+    ["Qonto", "qonto.com", "#1d1d1b", "Q", /qonto/],
+    ["Shine", "shine.fr", "#5e4fe0", "S", /^shine/],
+    // courtiers
     ["Trade Republic", "traderepublic.com", "#111111", "TR", /trade ?republic/],
     ["Degiro", "degiro.fr", "#00a1de", "D", /degiro/],
     ["Saxo", "saxo.com", "#003469", "S", /saxo/],
     ["Interactive Brokers", "interactivebrokers.com", "#d81222", "IB", /interactive brokers|^ibkr/],
     ["Bourse Direct", "boursedirect.fr", "#003c71", "BD", /bourse direct/],
+    ["eToro", "etoro.com", "#13c636", "e", /etoro/],
+    ["XTB", "xtb.com", "#e21f26", "XTB", /^xtb/],
+    ["Scalable Capital", "scalable.capital", "#1d1d1b", "SC", /scalable/],
+    // assurance vie, gestion pilotée, épargne salariale
     ["Linxea", "linxea.com", "#e8562a", "L", /linxea/],
+    ["Placement-direct", "placement-direct.fr", "#003a70", "PD", /placement.?direct/],
     ["Yomoni", "yomoni.fr", "#f29100", "Y", /yomoni/],
-    ["Amundi", "amundi-ee.com", "#002f5f", "A", /amundi/],
+    ["Nalo", "nalo.fr", "#2a2f4f", "N", /^nalo/],
+    ["Ramify", "ramify.fr", "#0f172a", "R", /ramify/],
+    ["Goodvest", "goodvest.fr", "#0c4b33", "G", /goodvest/],
+    ["Spirica", "spirica.fr", "#b5121b", "S", /spirica/],
+    ["Suravenir", "suravenir.fr", "#00205b", "S", /suravenir/],
     ["Generali", "generali.fr", "#c21b17", "G", /generali/],
     ["AXA", "axa.fr", "#00008f", "AXA", /^axa/],
+    ["Allianz", "allianz.fr", "#003781", "A", /allianz/],
+    ["Swiss Life", "swisslife.fr", "#d82034", "SL", /swiss ?life/],
+    ["BNP Paribas Cardif", "cardif.fr", "#00915a", "C", /cardif/],
+    ["MAIF", "maif.fr", "#d6001c", "MAIF", /^maif/],
+    ["Macif", "macif.fr", "#0050a0", "M", /^macif/],
+    ["Groupama", "groupama.fr", "#007a48", "G", /groupama/],
+    ["MMA", "mma.fr", "#e30613", "MMA", /^mma/],
+    ["Amundi", "amundi-ee.com", "#002f5f", "A", /amundi/],
+    ["Natixis Interépargne", "interepargne.natixis.com", "#5c2d91", "N", /natixis|inter[eé]pargne/],
+    ["Esalia", "esalia.com", "#e60028", "E", /esalia/],
+    ["Eres", "eres-group.com", "#00a19a", "E", /^eres/],
+    ["Epsens", "epsens.com", "#e4003a", "E", /epsens/],
+    // crypto
     ["Binance", "binance.com", "#f0b90b", "B", /binance/],
     ["Coinbase", "coinbase.com", "#0052ff", "C", /coinbase/],
+    ["Kraken", "kraken.com", "#5741d9", "K", /kraken/],
+    ["Bitpanda", "bitpanda.com", "#0e1a2b", "B", /bitpanda/],
+    ["Crypto.com", "crypto.com", "#002d74", "C", /crypto\.com/],
   ].map(([name, domain, color, mono, re]) => ({ name, domain, color, mono, re }));
   function bankInfo(name) {
     const n = String(name || "").trim(); if (!n) return null;
@@ -4249,7 +4289,8 @@ function renderSyn(main) {
 function bankAv(name, size) {
   const b = E.bankInfo(name); if (!b) return "";
   const mono = `<span class="mono">${esc(b.mono)}</span>`;
-  const inner = b.domain ? `<img src="https://icons.duckduckgo.com/ip3/${b.domain}.ico" alt="" loading="lazy" onerror="this.replaceWith(document.createRange().createContextualFragment(this.dataset.f))" data-f='${mono.replace(/'/g, "&#39;")}'>` : mono;
+  // logo en 64 px ; une icône trop petite (ou l'icône par défaut du service) cède la place aux initiales
+  const inner = b.domain ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(b.domain)}&sz=64" alt="" loading="lazy" onload="if(this.naturalWidth<24)this.onerror()" onerror="this.onerror=null;this.replaceWith(document.createRange().createContextualFragment(this.dataset.f))" data-f='${mono.replace(/'/g, "&#39;")}'>` : mono;
   return `<span class="bkav${size ? " " + size : ""}" style="--fc:${b.color || "var(--ink3)"}" title="${esc(b.name)}" role="img" aria-label="${esc(b.name)}">${inner}</span>`;
 }
 const bankOfAsset = (id) => ((data.assets.find((a) => a.id === id) || {}).bank) || E.BANKS[id] || "";
@@ -4567,7 +4608,7 @@ function assetDialog(id, onCreated) {
   const bIn = $("#aBank"), bPick = $("#aBankPick"), bAv = $("#aBankAv");
   const showBanks = () => {
     const q = E.util.norm(bIn.value || ""), list = banks.filter((b) => !q || E.util.norm(b).includes(q) || (E.bankInfo(b) && E.util.norm(E.bankInfo(b).name).includes(q)));
-    bPick.innerHTML = document.activeElement === bIn ? list.slice(0, 8).map((b) => `<button type="button" class="bkopt" data-bk="${esc(b)}">${bankAv(b)}<span>${esc(b)}</span></button>`).join("") : "";
+    bPick.innerHTML = document.activeElement === bIn ? list.map((b) => `<button type="button" class="bkopt" data-bk="${esc(b)}">${bankAv(b)}<span>${esc(b)}</span></button>`).join("") : "";
     bAv.innerHTML = bankAv(bIn.value);
   };
   bIn.oninput = showBanks; bIn.onfocus = showBanks; bIn.onblur = () => setTimeout(showBanks, 180);

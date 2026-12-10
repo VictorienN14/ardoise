@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://icons.duckduckgo.com; font-src 'self' data:; connect-src 'self' https://api.github.com https://eodhd.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://icons.duckduckgo.com https://www.google.com https://*.gstatic.com; font-src 'self' data:; connect-src 'self' https://api.github.com https://eodhd.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1">
 <title>Ardoise</title>
 <meta name="theme-color" content="#1A2A70">
@@ -401,11 +401,11 @@ tr.mark td{padding:6px 10px;background:var(--good-soft);color:var(--good);font-s
 .mixr i{width:10px;height:10px;border-radius:3px}.mixr b{font-variant-numeric:tabular-nums}.mixr .p{color:var(--ink3);text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:900px){.pfmix{grid-template-columns:1fr;gap:18px}.mixbox{border-left:0;padding-left:0;border-top:1px solid var(--line2);padding-top:16px}}
 .bkav{width:26px;height:26px;border-radius:7px;display:inline-grid;place-items:center;flex:none;overflow:hidden;background:#fff;border:1px solid var(--line);vertical-align:middle}
-.bkav img{width:18px;height:18px}.bkav .mono{width:100%;height:100%;display:grid;place-items:center;background:var(--fc);color:#fff;font:700 9.5px/1 var(--font-d);letter-spacing:-.02em}
+.bkav img{width:20px;height:20px;border-radius:4px}.bkav .mono{width:100%;height:100%;display:grid;place-items:center;background:var(--fc);color:#fff;font:700 9.5px/1 var(--font-d);letter-spacing:-.02em}
 .bkav.xs{width:18px;height:18px;border-radius:5px}.bkav.xs img{width:13px;height:13px}.bkav.xs .mono{font-size:7px}
 .bkcell{display:inline-flex;align-items:center;gap:8px;min-width:0}
 .bkin{display:flex;align-items:center;gap:8px}.bkin input{flex:1;min-width:0}.bkin #aBankAv:empty{display:none}
-.bkpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px;margin-top:6px}.bkpick:empty{display:none}
+.bkpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px;margin-top:6px;max-height:232px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}.bkpick:empty{display:none}
 .bkopt{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 7px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;text-align:left}.bkopt:hover{border-color:var(--ink3)}
 .aplist{display:flex;flex-direction:column}.apr{display:grid;grid-template-columns:96px 1fr auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line2);font-size:13.5px}.apr .num{text-align:right}
 .sectfam{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin:10px 0 5px}
