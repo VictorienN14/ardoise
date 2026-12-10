@@ -664,7 +664,7 @@
     L.prices = (L.prices || []).filter((x) => !(x.date === date && (x.src === src || src === "saisi")));
     L.prices.push({ date, value: Math.round(value * 10000) / 10000, src: src || "saisi" });
     L.prices.sort((a, b) => (a.date < b.date ? -1 : 1));
-    if (L.prices.length > 800) L.prices = L.prices.slice(-800);
+    if (L.prices.length > 6000) L.prices = L.prices.slice(-6000);
     touch(data); return {};
   }
   function delLinePrice(data, isin, date, src) {
@@ -1093,8 +1093,20 @@
     const mVals = valueOn(mEnds);
     const depCum = mEnds.map((d) => r2(T.hasCash ? deposits.filter((r) => r.date <= d).reduce((s, r) => s + r.amount, 0) + (initCashDate && initCashDate <= d ? initCash : 0) + departs.filter((e) => e.date <= d).reduce((s, e) => s + e.cost, 0) : list.reduce((s, p) => s + p.flows.filter((f) => f.date <= d && f.amount < 0).reduce((a, f) => a - f.amount, 0), 0)));
     const series = mEnds.map((d, i) => ({ date: d, value: mVals[i], invested: depCum[i] }));
+    // série fine : fin de chaque mois, puis chaque jour de bourse sur la dernière année (les cours de clôture relevés
+    // chaque soir sont gardés : l'historique s'allonge de lui-même). Recalculée à chaque fois : un avis importé en retard
+    // corrige aussi les jours passés.
+    const invAt = (d) => r2(T.hasCash ? deposits.filter((r) => r.date <= d).reduce((s, r) => s + r.amount, 0) + (initCashDate && initCashDate <= d ? initCash : 0) + departs.filter((e) => e.date <= d).reduce((s, e) => s + e.cost, 0) : list.reduce((s, p) => s + p.flows.filter((f) => f.date <= d && f.amount < 0).reduce((a, f) => a - f.amount, 0), 0));
+    const dailyFrom = Object.values(prices).flat().filter((x) => x.src === "EODHD").map((x) => x.date).sort()[0];
+    const seriesFine = (() => {
+      if (!first) return [];
+      const from = dailyFrom && dailyFrom > first ? dailyFrom : null, ds = mEnds.filter((d) => !from || d < from);
+      if (from) for (let d = from; d <= today; d = isoAdd(d, 1)) { const wd = new Date(d + "T12:00:00Z").getUTCDay(); if ((wd > 0 && wd < 6) || d === today) ds.push(d); }
+      const vs = valueOn(ds);
+      return ds.map((d, i) => ({ date: d, value: vs[i], invested: invAt(d), daily: !!from && d >= from }));
+    })();
     for (const x of ostLog) x.lineName = x.line ? ((L[x.line] || {}).name || (P.lines[x.line] || {}).name || x.line) : null;
-    return { ostLog, orphans, implied, ost, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
+    return { ostLog, orphans, implied, ost, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, seriesFine, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
   }
   function setStartPosition(data, isin, account, name, qty, pru) {
     const P = portfolio(data);

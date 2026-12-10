@@ -93,7 +93,8 @@ function renderBourse(main) {
         <div class="mixbar" role="img" aria-label="${esc(mix.map((m) => m.k + " " + Math.round((m.v / mixSum) * 100) + " %").join(", "))}">${mix.map((m) => `<span style="flex:${m.v} 1 0;background:${m.c}" title="${esc(m.k)} · ${esc(eur0(m.v))}"></span>`).join("")}</div>
         <div class="mixrows">${mix.map((m) => `<div class="mixr"><i style="background:${m.c}"></i><span>${esc(m.k)}${m.n != null ? `<span class="muted"> · ${m.n} ligne${m.n > 1 ? "s" : ""}</span>` : ""}</span><b>${esc(eur0(m.v))}</b><span class="p">${Math.round((m.v / mixSum) * 100)} %</span></div>`).join("")}</div>
         <p class="sub" style="margin:10px 0 0">${mix.find((m) => m.k === "ETF") ? `Les ETF sont déjà diversifiés : ${Math.round(((mix.find((m) => m.k === "ETF") || { v: 0 }).v / mixSum) * 100)} % de ton PEA suit un indice entier.` : "Aucun ETF : ton PEA repose uniquement sur des sociétés choisies une à une."}</p></div>` : ""}</div></section>` : ""}
-    ${PF.series.length > 1 ? `<section class="panel pad" style="margin-top:14px"><div class="chart-head"><div><div class="ttl"><h2>Valeur et sommes investies</h2>${IBTN}</div><div class="sub">Fin de chaque mois${asOf ? " · dernier point au " + esc(dFR(asOf)) : ""}</div><div class="sub infotxt" hidden>La valeur compte chaque ligne au dernier cours connu à cette date (avis d'opéré, relevé titres ou cours saisi) plus les espèces. L'écart entre les deux courbes, c'est ton gain.</div></div>
+    ${PF.series.length > 1 ? `<section class="panel pad" style="margin-top:14px"><div class="chart-head"><div><div class="ttl"><h2>Valeur et sommes investies</h2>${IBTN}</div><div class="sub">${PF.seriesFine.some((x) => x.daily) ? "Chaque jour de bourse depuis le " + esc(dFR(PF.seriesFine.find((x) => x.daily).date)) + ", fin de chaque mois avant" : "Fin de chaque mois"}${T.cashDate ? " · espèces connues jusqu'au " + esc(dFR(T.cashDate)) : ""}</div><div class="sub infotxt" hidden>La valeur compte chaque ligne au cours de clôture de ce jour-là (relevé par le robot), sinon au dernier cours connu (avis d'opéré, relevé titres ou cours saisi), plus les espèces. Les cours relevés sont gardés : la courbe s'enrichit jour après jour. Un document importé en retard corrige aussi les jours passés. L'écart entre les deux courbes, c'est ton gain.</div></div>
+      <div class="seg" id="pfRange" role="group" aria-label="Période">${[["1m", "1 mois"], ["6m", "6 mois"], ["1a", "1 an"], ["tout", "Tout"]].map(([k, l]) => `<button type="button" data-rg="${k}" class="${(ui.pfRange || "tout") === k ? "on" : ""}" aria-pressed="${(ui.pfRange || "tout") === k}">${l}</button>`).join("")}</div>
       <div class="legend"><span><i style="background:var(--c1)"></i>Valeur du PEA</span><span><i class="dash"></i>Investi</span></div></div>
       <div class="chart" id="pfChart" style="height:240px"></div></section>` : ""}
     <section class="panel pad" style="margin-top:14px">
@@ -150,7 +151,17 @@ function renderBourse(main) {
   const cs = $("#clrSect"); if (cs) cs.onclick = () => { ui.pfSector = null; render(); };
   if (sectList.length) drawDonut(sectList, sectSum, { box: "#pfDonut", list: "#pfSect", color: sectColor, word: "en portefeuille", aria: "Répartition du portefeuille par secteur", pick: pickSect, seen: "pfDonutSeen" });
   const mr = $("#mkRefresh"); if (mr) mr.onclick = () => refreshMarket(false);
-  if (PF.series.length > 1) drawPfChart(PF.series);
+  $$("[data-rg]").forEach((b) => (b.onclick = () => { ui.pfRange = b.dataset.rg; $$("[data-rg]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); drawPfChart(pfRangeSeries(PF)); }));
+  if (PF.series.length > 1) drawPfChart(pfRangeSeries(PF));
+}
+// points de la période choisie
+function pfRangeSeries(PF) {
+  const S = PF.seriesFine.length > 1 ? PF.seriesFine : PF.series, last = S[S.length - 1].date;
+  const back = { "1m": 31, "6m": 183, "1a": 366 }[ui.pfRange || "tout"];
+  if (!back) return S;
+  const from = new Date(Date.parse(last + "T12:00:00Z") - back * 864e5).toISOString().slice(0, 10);
+  const i = S.findIndex((x) => x.date >= from);
+  return i < 0 || S.length - i < 2 ? S.slice(-2) : S.slice(i);
 }
 /* carte d'une ligne sur téléphone (maquette validée) */
 function pfCard(p, total) {
@@ -223,37 +234,46 @@ function fixDialog(f) {
 }
 /* courbe valeur / investi, avec lecture au doigt ou à la souris */
 function drawPfChart(S) {
-  const el = $("#pfChart"); if (!el) return;
+  const el = $("#pfChart"); if (!el || S.length < 2) return;
   const W = el.clientWidth || 600, H = el.clientHeight || 240, pl = 46, pr = 8, pt = 12, pb = 22;
-  // échelle : 4 graduations rondes (1, 2 ou 5 × 10ⁿ)
-  const vals = S.flatMap((s) => [s.value, s.invested]), raw = Math.max(...vals) || 1, min = Math.min(0, ...vals);
-  const st0 = raw / 4, mag = Math.pow(10, Math.floor(Math.log10(st0))), stp = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((v) => v >= st0) || st0;
-  const max = Math.ceil(raw / stp) * stp, ticks = []; for (let v = 0; v <= max + 1e-9; v += stp) ticks.push(v);
-  const kfmt = (v) => (v >= 1000 ? (Math.round((v / 1000) * 10) / 10).toString().replace(".", ",") + " k€" : Math.round(v) + " €");
-  const x = (i) => pl + (i * (W - pl - pr)) / Math.max(1, S.length - 1), y = (v) => pt + (1 - (v - min) / (max - min)) * (H - pt - pb);
+  const T = (d) => Date.parse(d + "T12:00:00Z"), t0 = T(S[0].date), t1 = T(S[S.length - 1].date), span = Math.max(1, t1 - t0), days = span / 864e5;
+  // échelle : depuis 0 sur une longue période, resserrée autour des valeurs sur une courte (sinon la courbe paraît plate)
+  const vals = S.flatMap((s) => [s.value, s.invested]), hi = Math.max(...vals) || 1, lo0 = Math.min(...vals);
+  const zero = days > 400 || lo0 < 0 || lo0 < hi * 0.35, lo = zero ? Math.min(0, lo0) : lo0 - (hi - lo0) * 0.12;
+  const st0 = (hi - lo) / 4 || 1, mag = Math.pow(10, Math.floor(Math.log10(st0))), stp = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((v) => v >= st0) || st0;
+  const min = Math.floor(lo / stp) * stp, max = Math.ceil(hi / stp) * stp, ticks = []; for (let v = min; v <= max + 1e-9; v += stp) ticks.push(v);
+  const kfmt = (v) => (Math.abs(v) >= 1000 ? (Math.round((v / 1000) * 10) / 10).toString().replace(".", ",") + " k€" : Math.round(v) + " €");
+  const xT = (t) => pl + ((t - t0) / span) * (W - pl - pr), x = (i) => xT(T(S[i].date)), y = (v) => pt + (1 - (v - min) / (max - min || 1)) * (H - pt - pb);
   const path = (k) => S.map((s, i) => (i ? "L" : "M") + x(i).toFixed(1) + "," + y(s[k]).toFixed(1)).join("");
-  const area = path("value") + `L${x(S.length - 1).toFixed(1)},${y(min).toFixed(1)}L${x(0).toFixed(1)},${y(min).toFixed(1)}Z`;
-  const step = Math.max(1, Math.ceil(S.length / (W < 500 ? 4 : 8)));
-  const mon = (d) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }).replace(".", "");
-  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Valeur du PEA et sommes investies, fin de chaque mois">
+  const area = path("value") + `L${x(S.length - 1).toFixed(1)},${y(Math.max(min, 0) > 0 ? min : 0).toFixed(1)}L${x(0).toFixed(1)},${y(Math.max(min, 0) > 0 ? min : 0).toFixed(1)}Z`;
+  // graduations du temps : jours sur un mois, mois sinon, années sur une longue période
+  const nT = W < 500 ? 4 : 7, marks = [];
+  for (let k = 0; k < nT; k++) marks.push(t0 + (span * k) / (nT - 1));
+  const lab = (t) => { const d = new Date(t); return days <= 45 ? d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }).replace(".", "") : d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }).replace(".", ""); };
+  el.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Valeur du PEA et sommes investies du ${esc(dFR(S[0].date))} au ${esc(dFR(S[S.length - 1].date))}">
     ${ticks.map((v) => `<line x1="${pl}" x2="${W - pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--line2)" stroke-width="1"/><text x="${pl - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${kfmt(v)}</text>`).join("")}
     <path d="${area}" fill="var(--c1)" opacity=".08"/>
     <path d="${path("invested")}" fill="none" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="4 4"/>
-    <path d="${path("value")}" fill="none" stroke="var(--c1)" stroke-width="2"/>
-    ${S.map((s, i) => ((i % step === 0 && S.length - 1 - i >= step * 0.7) || i === S.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === S.length - 1 ? "end" : "middle"}" >${mon(s.date)}</text>` : "")).join("")}
+    <path d="${path("value")}" fill="none" stroke="var(--c1)" stroke-width="2" stroke-linejoin="round"/>
+    ${marks.map((t, k) => `<text x="${xT(t).toFixed(1)}" y="${H - 6}" text-anchor="${k === 0 ? "start" : k === nT - 1 ? "end" : "middle"}">${lab(t)}</text>`).join("")}
     <line id="pfX" y1="${pt}" y2="${H - pb}" stroke="var(--line)" visibility="hidden"/><circle id="pfDot" r="4" fill="var(--c1)" stroke="var(--panel)" stroke-width="2" visibility="hidden"/></svg>
     <div class="tip" id="pfTip" hidden></div>`;
   const svg = el.querySelector("svg"), tip = $("#pfTip"), X = $("#pfX"), dot = $("#pfDot");
   const show = (cx) => {
-    const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(S.length - 1, Math.round(((cx - r.left - pl) / (W - pl - pr)) * (S.length - 1)))), s = S[i];
+    const r = svg.getBoundingClientRect(), t = t0 + ((cx - r.left - pl) / (W - pl - pr)) * span;
+    let i = 0, best = Infinity; S.forEach((s, k) => { const dd = Math.abs(T(s.date) - t); if (dd < best) { best = dd; i = k; } });
+    const s = S[i], prev = i > 0 && S[i - 1].daily && s.daily ? S[i - 1] : null;
+    // variation du jour : seulement le mouvement des cours (un versement ou un achat du jour n'en fait pas partie)
+    const move = prev ? r2pf(s.value - prev.value - (s.invested - prev.invested)) : null;
     X.setAttribute("x1", x(i)); X.setAttribute("x2", x(i)); X.setAttribute("visibility", "visible");
     dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(s.value)); dot.setAttribute("visibility", "visible");
-    tip.hidden = false; tip.innerHTML = `<b>${esc(dFR(s.date))}</b><div>Valeur ${esc(eur0(s.value))}</div><div class="muted">Investi ${esc(eur0(s.invested))}</div><div class="${tone(s.value - s.invested)}">${esc(signed(s.value - s.invested).replace(/,\d\d/, ""))}</div>`;
+    tip.hidden = false; tip.innerHTML = `<b>${esc(dFR(s.date))}</b><div>Valeur ${esc(eur0(s.value))}</div>${move != null ? `<div class="${tone(move)}">${esc(signed(move).replace(/,\d\d/, ""))} sur la journée</div>` : ""}<div class="muted">Investi ${esc(eur0(s.invested))}</div><div class="${tone(s.value - s.invested)}">Gain ${esc(signed(s.value - s.invested).replace(/,\d\d/, ""))}</div>`;
     const tx = Math.min(Math.max(x(i) - tip.offsetWidth / 2, 0), W - tip.offsetWidth); tip.style.left = tx + "px"; tip.style.top = "0px";
   };
   const hide = () => { tip.hidden = true; X.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); };
   svg.onpointermove = (e) => show(e.clientX); svg.onpointerdown = (e) => show(e.clientX); svg.onpointerleave = hide;
 }
+const r2pf = (v) => Math.round(v * 100) / 100;
 /* cours automatiques : un robot GitHub (dans le dépôt privé de données) relève chaque soir les cours
    de clôture chez EODHD ; Ardoise envoie la liste des codes et lit les cours à l'ouverture.
    EODHD refuse les appels directs depuis une page web, d'où ce relais. */
