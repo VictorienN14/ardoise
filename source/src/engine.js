@@ -870,6 +870,19 @@
       for (const x of L.prices || []) addPrice(canon(isin), x.date, x.value, x.src || "saisi");
     }
     for (const k in prices) prices[k].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.src === "ordre") - (b.src === "ordre")));
+    // cours de clôture aberrant (erreur ponctuelle du fournisseur) : un point qui s'écarte de plus de 15 % de ses deux voisins
+    // alors que ceux-ci se suivent à 5 % près est ignoré, sinon il dessine un pic d'un jour dans la courbe
+    const glitches = [];
+    for (const k in prices) {
+      const a = prices[k];
+      prices[k] = a.filter((x, i) => {
+        if (x.src !== "EODHD" || i === 0 || i === a.length - 1) return true;
+        const p0 = a[i - 1].value, p1 = a[i + 1].value, g = (u, v) => Math.abs(u / v - 1);
+        const bad = g(x.value, p0) > 0.15 && g(x.value, p1) > 0.15 && g(p1, p0) < 0.05;
+        if (bad) glitches.push({ isin: k, date: x.date, value: x.value });
+        return !bad;
+      });
+    }
     const priceAt = (isin, date) => { const p = prices[isin]; if (!p) return null; let v = null; for (const x of p) { if (x.date <= date) v = x; else break; } return v; };
     // 5. événements par ligne, dans l'ordre chronologique
     const ev = [];
@@ -1116,7 +1129,7 @@
       return ds.map((d, i) => ({ date: d, value: vs[i], invested: invAt(d), daily: !!from && d >= from }));
     })();
     for (const x of ostLog) x.lineName = x.line ? ((L[x.line] || {}).name || (P.lines[x.line] || {}).name || x.line) : null;
-    return { ostLog, orphans, implied, ost, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, seriesFine, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
+    return { ostLog, orphans, implied, ost, glitches, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, seriesFine, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
   }
   function setStartPosition(data, isin, account, name, qty, pru) {
     const P = portfolio(data);
