@@ -683,6 +683,64 @@
     const domain = line && line.noLogo ? null : (line && line.domain) || k[1] || null;
     return { sector, domain, mono: monoOf(nm, etf) };
   }
+  /* ---------------------------------------------------------------- pistes : sociétés surveillées, analyses de Claude */
+  const LIGHTS = { vert: "g", orange: "o", rouge: "r", green: "g", red: "r" };
+  const GRID_KEYS = ["valorisation", "qualite", "croissance", "solidite", "pourquoi"];
+  const num = (v) => { if (v == null || v === "") return null; const n = typeof v === "number" ? v : parseFloat(String(v).replace(/\s/g, "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
+  const txt = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n || 400);
+  // lit la réponse de Claude : le bloc ```ardoise … ``` (ou le premier objet JSON) ; tout est vérifié et borné
+  function parsePistes(text) {
+    const s = String(text || "");
+    const m = s.match(/```\s*ardoise\s*\n([\s\S]*?)```/i) || s.match(/```(?:json)?\s*\n(\{[\s\S]*?\})\s*```/i);
+    let raw = m ? m[1] : null;
+    if (!raw) { const a = s.indexOf("{"), b = s.lastIndexOf("}"); if (a >= 0 && b > a) raw = s.slice(a, b + 1); }
+    if (!raw) return { error: "Je ne trouve pas le bloc « ardoise » dans la réponse : colle toute la réponse de Claude, jusqu'au bout." };
+    let j; try { j = JSON.parse(raw); } catch (e) { return { error: "Le bloc de Claude est incomplet ou mal formé : demande-lui de le redonner en entier." }; }
+    const list = Array.isArray(j.societes) ? j.societes : j.societe ? [j.societe] : Array.isArray(j) ? j : [];
+    const items = list.map((x) => {
+      const feux = {}; for (const k of GRID_KEYS) { const f = (x.feux || {})[k]; const c = Array.isArray(f) ? f : f && typeof f === "object" ? [f.feu || f.couleur, f.texte] : [f, ""]; feux[k] = { f: LIGHTS[String(c[0] || "").toLowerCase()] || null, t: txt(c[1], 300) }; }
+      const code = txt(x.code, 24).toUpperCase(), isin = txt(x.isin, 12).toUpperCase();
+      return {
+        name: txt(x.nom || x.name, 80), isin: /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(isin) ? isin : "", ticker: /^[A-Z0-9][A-Z0-9.\-]{0,15}\.[A-Z]{1,5}$/.test(code) ? code : "",
+        compte: /cto/i.test(x.compte || j.compte || "") ? "CTO" : "PEA", sector: SECTORS[x.secteur] ? x.secteur : null, currency: txt(x.devise || "EUR", 3).toUpperCase(),
+        price: num(x.cours), priceDate: /^\d{4}-\d{2}-\d{2}$/.test(x.date_cours || "") ? x.date_cours : null,
+        resume: txt(x.resume, 300), per: num(x.per), perAvg: num(x.per_moyen_10ans), perPeers: num(x.per_concurrents), eps: num(x.bpa), epsNext: num(x.bpa_prevu),
+        analysts: num(x.objectif_analystes), analystsN: num(x.nb_analystes), grid: feux,
+        why: (Array.isArray(x.raisons) ? x.raisons : []).slice(0, 6).map((r) => ({ t: txt(r.texte || r, 200), k: /tempor/i.test(r.nature) ? "tmp" : /durable/i.test(r.nature) ? "dur" : "unk" })).filter((r) => r.t),
+        catalyst: txt(x.catalyseur, 300), invalid: txt(x.invalidation, 300), risks: txt(x.risques, 300),
+        sources: (Array.isArray(x.sources) ? x.sources : []).slice(0, 8).map((u) => ({ t: txt(u.titre || u.url, 120), u: /^https:\/\//.test(u.url || "") ? String(u.url).slice(0, 400) : "" })).filter((u) => u.t),
+      };
+    }).filter((x) => x.name);
+    if (!items.length) return { error: "La réponse ne contient aucune société lisible." };
+    return { date: /^\d{4}-\d{2}-\d{2}$/.test(j.date || "") ? j.date : null, items };
+  }
+  const watchList = (data) => { const P = portfolio(data); P.watch = P.watch || []; return P.watch; };
+  // ajoute (ou met à jour, même ISIN ou même nom) une société surveillée avec son analyse datée
+  function upsertWatch(data, item, date) {
+    const W = watchList(data), key = (x) => x.isin || x.name.toLowerCase();
+    let w = W.find((x) => key(x) === key(item));
+    const analysis = { ...item, date: date || new Date().toISOString().slice(0, 10) };
+    if (!w) { w = { id: uid("w_"), name: item.name, isin: item.isin, ticker: item.ticker, compte: item.compte, sector: item.sector, currency: item.currency, entry: null, added: analysis.date, analyses: [], prices: [] }; W.push(w); }
+    else { if (item.ticker) w.ticker = item.ticker; if (item.isin) w.isin = item.isin; if (item.sector) w.sector = item.sector; w.currency = item.currency || w.currency; }
+    w.analyses = (w.analyses || []).filter((a) => a.date !== analysis.date).concat([analysis]).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-12);
+    touch(data); return w;
+  }
+  function delWatch(data, id) { const P = portfolio(data); P.watch = (P.watch || []).filter((x) => x.id !== id); touch(data); }
+  function setWatch(data, id, patch) { const w = watchList(data).find((x) => x.id === id); if (!w) return; Object.assign(w, patch); touch(data); }
+  function addWatchPrice(w, date, value) {
+    w.prices = (w.prices || []).filter((x) => x.date !== date); w.prices.push({ date, value }); w.prices.sort((a, b) => (a.date < b.date ? -1 : 1));
+    if (w.prices.length > 3000) w.prices = w.prices.slice(-3000);
+  }
+  // objectifs de cours : moyenne des analystes, et cours si le PER revient à sa moyenne historique (BPA attendu, sinon actuel)
+  function watchView(w) {
+    const a = (w.analyses || [])[w.analyses.length - 1] || {};
+    const lp = (w.prices || [])[w.prices.length - 1];
+    const price = lp && (!a.priceDate || lp.date >= a.priceDate) ? lp.value : a.price, priceDate = lp && (!a.priceDate || lp.date >= a.priceDate) ? lp.date : a.priceDate;
+    const up = (t) => (t && price ? r2((t / price - 1) * 100) : null);
+    const eps = a.epsNext || a.eps, perTarget = eps && a.perAvg ? r2(eps * a.perAvg) : null;
+    const perNow = price && a.eps ? Math.round((price / a.eps) * 10) / 10 : a.per;
+    return { a, price, priceDate, perNow, analysts: a.analysts ? { v: a.analysts, up: up(a.analysts), n: a.analystsN } : null, perTarget: perTarget ? { v: perTarget, up: up(perTarget), per: a.perAvg, eps } : null, near: !!(w.entry && price && price <= w.entry * 1.05) };
+  }
   function portfolio(data) {
     if (!data.portfolio) data.portfolio = { orders: [], start: [], lines: {} };
     return data.portfolio;
@@ -2245,6 +2303,7 @@
 
 
   const api = {
+    parsePistes, upsertWatch, delWatch, setWatch, addWatchPrice, watchView, watchList, GRID_KEYS,
     changeStart, assetUsed, apportsOf, addApport, delApport, BANK_LIST, bankInfo, addAsset, editAsset, closeAsset, reopenAsset, deleteAsset, assetUsage, ASSET_KINDS_USER,
     SECTORS, lineLook, addLinePrice, delLinePrice, portfolio, importOrder, importPea, addAdjust, delAdjust, xirr, computePortfolio, setStartPosition, KNOWN_TICKERS,
     TYPES, TYPE_LABEL, BANKS, BANK_SHORT, CATEGORIES, CATS_DEP, CATS_REV, CATS_OTHER, DEFAULT_ASSETS, ASSET_KIND_LABEL, UNCLASSED,

@@ -41,6 +41,12 @@ function sectorDialog(isin) {
   $$(".sectb").forEach((b) => (b.onclick = () => { cur = b.dataset.k; $$(".sectb").forEach((x) => x.classList.toggle("on", x === b)); }));
 }
 function renderBourse(main) {
+  if (ui.bView === "pistes") { renderPistes(main); main.insertAdjacentHTML("afterbegin", bourseSwitch()); bindBourseSwitch(); return; }
+  renderPortfolioView(main); main.insertAdjacentHTML("afterbegin", bourseSwitch()); bindBourseSwitch();
+}
+const bourseSwitch = () => `<div class="bsw" role="tablist" aria-label="Bourse">${[["pf", "Mon portefeuille"], ["pistes", "Pistes"]].map(([k, l]) => `<button type="button" role="tab" data-bv="${k}" aria-selected="${(ui.bView || "pf") === k}" class="${(ui.bView || "pf") === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+function bindBourseSwitch() { $$("[data-bv]").forEach((b) => (b.onclick = () => { ui.bView = b.dataset.bv; ui.wOpen = null; render(); window.scrollTo(0, 0); })); }
+function renderPortfolioView(main) {
   const P = E.portfolio(data), PF = E.computePortfolio(data), T = PF.totals;
   const mk = data.settings.market || {}, key = mk.robot ? "on" : "";
   if (!PF.hasData) {
@@ -449,7 +455,12 @@ async function refreshMarket(silent) {
   const lim = new Date(Date.parse(todayISO() + "T12:00:00Z") - 365 * 864e5).toISOString().slice(0, 10);
   const msg = []; let added = 0, sig = m0.codesSig, maj = m0.maj;
   try {
-    const lignes = todo.map((p) => ({ code: tickerOf(p.isin), depuis: p.first && p.first > lim ? p.first : lim })).sort((a, b) => (a.code < b.code ? -1 : 1));
+    // lignes détenues d'abord, puis les sociétés surveillées, dans la limite gratuite de 19 relevés par soir
+    const held = todo.map((p) => ({ code: tickerOf(p.isin), depuis: p.first && p.first > lim ? p.first : lim })).sort((a, b) => (a.code < b.code ? -1 : 1));
+    const watchAll = E.watchList(data).filter((w) => w.ticker && !held.some((h) => h.code === w.ticker)).sort((a, b) => (a.ticker < b.ticker ? -1 : 1));
+    const room = Math.max(0, 19 - held.length), watchIn = watchAll.slice(0, room);
+    if (watchAll.length > room) msg.push(`surveillance : ${watchAll.length - room} société${watchAll.length - room > 1 ? "s" : ""} sans cours (limite gratuite de 19 relevés)`);
+    const lignes = [...held, ...watchIn.map((w) => ({ code: w.ticker, depuis: lim }))];
     const s = JSON.stringify(lignes);
     if (s !== sig && lignes.length) { await ghPutJson("cours/codes.json", { info: "Liste écrite par Ardoise pour le robot des cours de bourse.", lignes }, "Ardoise : codes de cotation"); sig = s; }
     const got = await ghGetJson("cours/cours.json");
@@ -466,6 +477,10 @@ async function refreshMarket(silent) {
           if (!E.addLinePrice(data, p.isin, d, v, "EODHD").error) added++;
         }
         if (!(cours[code] || []).length && !(j.erreurs || {})[code]) msg.push(`${p.name} : pas encore relevé`);
+      }
+      for (const w of watchIn) {
+        byCode[w.ticker] = w.name; const have = new Set((w.prices || []).map((x) => x.date + "|" + x.value));
+        for (const row of cours[w.ticker] || []) { const d = String(row[0] || ""), v = Math.round(+row[1] * 1e4) / 1e4; if (v > 0 && !have.has(d + "|" + v)) { E.addWatchPrice(w, d, v); added++; } }
       }
       for (const [k, v] of Object.entries(j.erreurs || {})) if (k === "*" || byCode[k]) msg.push(k === "*" ? "robot : " + v : `${byCode[k]} : ${v}`);
     }
