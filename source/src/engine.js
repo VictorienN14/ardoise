@@ -786,20 +786,20 @@
     const isinOf = (name) => byName[nameKey(name)] || byName2[nameKey2(name)] || null;
     // 2. ordres : avis d'opéré, complétés par les achats/ventes du relevé espèces sans avis
     const trades = P.orders.map((o) => ({ ...o, src: "avis", fees: r2((o.commission || 0) + (o.frais || 0)) }));
-    const used = new Set();
+    const used = new Set(), cashEff = new Map(); // ligne d'espèces → date de l'ordre (le règlement arrive 1 à 3 jours après)
     // rapprochement relevé espèces / avis d'opéré : d'abord au centime, puis avec un petit écart de montant
     const cashTrades = cashRows.filter((x) => x.kind === "achat" || x.kind === "vente"), left = [], orphans = [];
     const near = (t, r) => !used.has(t) && t.side === r.kind && (!r.qty || Math.abs(t.qty - r.qty) < 1e-6) && daysBetween(t.date, r.date) >= -1 && daysBetween(t.date, r.date) <= 8;
     for (const r of cashTrades) {
       const amt = Math.abs(r.amount), m = trades.find((t) => near(t, r) && Math.abs(t.net - amt) < 0.05);
-      if (m) { used.add(m); m.cashName = r.name; learn(r.name, m.isin); } else left.push(r);
+      if (m) { used.add(m); cashEff.set(r, m.date); m.cashName = r.name; learn(r.name, m.isin); } else left.push(r);
     }
     for (const r of left) {
       const amt = Math.abs(r.amount);
       const m = trades.filter((t) => near(t, r) && Math.abs(t.net - amt) <= Math.max(1, amt * 0.03)).sort((a, b) => Math.abs(a.net - amt) - Math.abs(b.net - amt))[0];
       if (m) {
         // l'argent réellement passé sur le compte fait foi ; l'écart avec l'avis est compté en frais
-        used.add(m); m.cashName = r.name; learn(r.name, m.isin);
+        used.add(m); cashEff.set(r, m.date); m.cashName = r.name; learn(r.name, m.isin);
         const diff = m.side === "vente" ? r2(m.net - amt) : r2(amt - m.net);
         m.net = amt; m.fees = r2((m.fees || 0) + diff); m.frais = r2((m.frais || 0) + diff); m.adjusted = diff;
         continue;
@@ -1005,6 +1005,16 @@
       let v = base.opening.solde; for (const r of cashRows) if (r.date > base.opening.date && r.date <= date) v += r.amount;
       return r2(v);
     };
+    // espèces pour la valeur jour par jour : l'argent d'un ordre compte dès le jour de l'ordre, pas au règlement,
+    // sinon une vente fait un trou de quelques jours dans la courbe (et un achat une bosse)
+    const cashAtVal = (date) => {
+      let base = null;
+      for (const s of stm) if (s.opening && s.opening.date <= date) base = s;
+      if (!base) return null;
+      let v = base.opening.solde;
+      for (const r of cashRows) { const e = cashEff.get(r) || r.date; if (r.date > base.opening.date && e <= date) v += r.amount; else if (r.date <= base.opening.date && e > date) v -= r.amount; }
+      return r2(v);
+    };
     const cashCovered = (date) => stm.some((s) => s.opening && s.closing && s.opening.date <= date && s.closing.date >= date);
     const lastStm = stm.length ? stm[stm.length - 1] : null;
     const cashNow = lastStm && lastStm.closing ? lastStm.closing.solde : null, cashDate = lastStm && lastStm.closing ? lastStm.closing.date : null;
@@ -1082,7 +1092,7 @@
         while (i < evs.length && evs[i].date <= d) { const e = evs[i++]; q[e.isin] = applyQ(q[e.isin] || 0, e); }
         let v = 0, ok = true;
         for (const [isin, n] of Object.entries(q)) { if (Math.abs(n) < 1e-9) continue; const px = priceAt(isin, d); if (!px) { ok = false; continue; } v += n * px.value; }
-        const c = cashAt(d);
+        const c = cashAtVal(d);
         out.push(first && d >= first ? r2(v + (c || 0)) : 0);
       }
       return out;
