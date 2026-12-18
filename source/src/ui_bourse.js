@@ -40,12 +40,7 @@ function sectorDialog(isin) {
   } }]);
   $$(".sectb").forEach((b) => (b.onclick = () => { cur = b.dataset.k; $$(".sectb").forEach((x) => x.classList.toggle("on", x === b)); }));
 }
-function renderBourse(main) {
-  if (ui.bView === "pistes") { renderPistes(main); main.insertAdjacentHTML("afterbegin", bourseSwitch()); bindBourseSwitch(); return; }
-  renderPortfolioView(main); main.insertAdjacentHTML("afterbegin", bourseSwitch()); bindBourseSwitch();
-}
-const bourseSwitch = () => `<div class="bsw" role="tablist" aria-label="Bourse">${[["pf", "Mon portefeuille"], ["pistes", "Pistes"]].map(([k, l]) => `<button type="button" role="tab" data-bv="${k}" aria-selected="${(ui.bView || "pf") === k}" class="${(ui.bView || "pf") === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-function bindBourseSwitch() { $$("[data-bv]").forEach((b) => (b.onclick = () => { ui.bView = b.dataset.bv; ui.wOpen = null; render(); window.scrollTo(0, 0); })); }
+function renderBourse(main) { renderPortfolioView(main); }
 function renderPortfolioView(main) {
   const P = E.portfolio(data), PF = E.computePortfolio(data), T = PF.totals;
   const mk = data.settings.market || {}, key = mk.robot ? "on" : "";
@@ -264,7 +259,7 @@ function drawPfChart(S) {
     ${marks.map((t, k) => `<text x="${xT(t).toFixed(1)}" y="${H - 6}" text-anchor="${k === 0 ? "start" : k === nT - 1 ? "end" : "middle"}">${lab(t)}</text>`).join("")}
     <line id="pfX" y1="${pt}" y2="${H - pb}" stroke="var(--line)" visibility="hidden"/><circle id="pfDot" r="4" fill="var(--c1)" stroke="var(--panel)" stroke-width="2" visibility="hidden"/></svg>
     <div class="tip" id="pfTip" hidden></div>`;
-  const svg = el.querySelector("svg"), tip = $("#pfTip"), X = $("#pfX"), dot = $("#pfDot");
+  const svg = el.querySelector("svg"), tip = $("#pfTip"), X = $("#pfX"), dot = $("#pfDot"), JM = new Map((E.computePortfolio(data).jumps || []).map((j) => [j.to, j]));
   const show = (cx) => {
     const r = svg.getBoundingClientRect(), t = t0 + ((cx - r.left - pl) / (W - pl - pr)) * span;
     let i = 0, best = Infinity; S.forEach((s, k) => { const dd = Math.abs(T(s.date) - t); if (dd < best) { best = dd; i = k; } });
@@ -273,7 +268,7 @@ function drawPfChart(S) {
     const move = prev ? r2pf(s.value - prev.value - (s.invested - prev.invested)) : null;
     X.setAttribute("x1", x(i)); X.setAttribute("x2", x(i)); X.setAttribute("visibility", "visible");
     dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(s.value)); dot.setAttribute("visibility", "visible");
-    tip.hidden = false; tip.innerHTML = `<b>${esc(dFR(s.date))}</b><div>Valeur ${esc(eur0(s.value))}</div>${move != null ? `<div class="${tone(move)}">${esc(signed(move).replace(/,\d\d/, ""))} sur la journée</div>` : ""}<div class="muted">Investi ${esc(eur0(s.invested))}</div><div class="${tone(s.value - s.invested)}">Gain ${esc(signed(s.value - s.invested).replace(/,\d\d/, ""))}</div>`;
+    tip.hidden = false; tip.innerHTML = `<b>${esc(dFR(s.date))}</b><div>Valeur ${esc(eur0(s.value))}</div>${move != null ? `<div class="${tone(move)}">${esc(signed(move).replace(/,\d\d/, ""))} sur la journée</div>` : ""}${(() => { const J = JM.get(s.date); return J ? `<div class="muted">Surtout : ${J.parts.slice(0, 2).map((x) => esc(x.name) + " " + esc(signed(x.delta).replace(/,\d\d/, ""))).join(", ")}</div>` : ""; })()}<div class="muted">Investi ${esc(eur0(s.invested))}</div><div class="${tone(s.value - s.invested)}">Gain ${esc(signed(s.value - s.invested).replace(/,\d\d/, ""))}</div>`;
     const tx = Math.min(Math.max(x(i) - tip.offsetWidth / 2, 0), W - tip.offsetWidth); tip.style.left = tx + "px"; tip.style.top = "0px";
   };
   const hide = () => { tip.hidden = true; X.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); };
@@ -455,12 +450,8 @@ async function refreshMarket(silent) {
   const lim = new Date(Date.parse(todayISO() + "T12:00:00Z") - 365 * 864e5).toISOString().slice(0, 10);
   const msg = []; let added = 0, sig = m0.codesSig, maj = m0.maj;
   try {
-    // lignes détenues d'abord, puis les sociétés surveillées, dans la limite gratuite de 19 relevés par soir
     const held = todo.map((p) => ({ code: tickerOf(p.isin), depuis: p.first && p.first > lim ? p.first : lim })).sort((a, b) => (a.code < b.code ? -1 : 1));
-    const watchAll = E.watchList(data).filter((w) => w.ticker && !held.some((h) => h.code === w.ticker)).sort((a, b) => (a.ticker < b.ticker ? -1 : 1));
-    const room = Math.max(0, 19 - held.length), watchIn = watchAll.slice(0, room);
-    if (watchAll.length > room) msg.push(`surveillance : ${watchAll.length - room} société${watchAll.length - room > 1 ? "s" : ""} sans cours (limite gratuite de 19 relevés)`);
-    const lignes = [...held, ...watchIn.map((w) => ({ code: w.ticker, depuis: lim }))];
+    const lignes = held;
     const s = JSON.stringify(lignes);
     if (s !== sig && lignes.length) { await ghPutJson("cours/codes.json", { info: "Liste écrite par Ardoise pour le robot des cours de bourse.", lignes }, "Ardoise : codes de cotation"); sig = s; }
     const got = await ghGetJson("cours/cours.json");
@@ -477,10 +468,6 @@ async function refreshMarket(silent) {
           if (!E.addLinePrice(data, p.isin, d, v, "EODHD").error) added++;
         }
         if (!(cours[code] || []).length && !(j.erreurs || {})[code]) msg.push(`${p.name} : pas encore relevé`);
-      }
-      for (const w of watchIn) {
-        byCode[w.ticker] = w.name; const have = new Set((w.prices || []).map((x) => x.date + "|" + x.value));
-        for (const row of cours[w.ticker] || []) { const d = String(row[0] || ""), v = Math.round(+row[1] * 1e4) / 1e4; if (v > 0 && !have.has(d + "|" + v)) { E.addWatchPrice(w, d, v); added++; } }
       }
       for (const [k, v] of Object.entries(j.erreurs || {})) if (k === "*" || byCode[k]) msg.push(k === "*" ? "robot : " + v : `${byCode[k]} : ${v}`);
     }
@@ -519,6 +506,7 @@ function pfChecksBlock() {
     ${PF.orphans.length ? `<div class="pfchk ko"><div class="h"><b>Opérations du relevé espèces sans avis d'opéré</b> <span class="st ko">${PF.orphans.length}</span></div>${PF.orphans.map((r) => `<div class="r"><span>${esc(dFR(r.date))}</span><span class="muted">${r.kind === "achat" ? "achat" : "vente"} ${esc(r.name || "")} · ${esc(eur(Math.abs(r.amount)))} · quantité illisible : ajoute l'avis d'opéré de ce jour-là</span></div>`).join("")}</div>` : ""}
     ${unhandled.map((o) => `<div class="pfchk ko"><div class="h"><b>Opération sur titres du ${esc(dFR(o.date))}</b> <span class="st ko">non prise en compte</span></div><div class="r"><span>${esc(o.name || o.isin)}</span><span class="muted">${esc(o.type)} : envoie-moi ce document pour qu'Ardoise apprenne à le lire</span></div></div>`).join("")}
     ${PF.implied.length ? `<details class="pfchk"><summary><b>Titres sans document</b> <span class="muted">${PF.implied.length} · déduits des relevés titres</span></summary>${PF.implied.map((e) => `<div class="r"><span>${esc(e.name)}</span><span class="muted">${esc(qtyFR(e.qty))} titre${e.qty > 1 ? "s" : ""} · ${e.late ? `apparu${e.qty > 1 ? "s" : ""} entre le ${esc(dFR(e.between[0]))} et le ${esc(dFR(e.between[1]))}${e.type === "gratuite" ? ", compté" + (e.qty > 1 ? "s" : "") + " comme action" + (e.qty > 1 ? "s" : "") + " gratuite" + (e.qty > 1 ? "s" : "") : ` · prix de revient ${esc(eur(e.qty ? e.cost / e.qty : 0))}`}` : `détenu${e.qty > 1 ? "s" : ""} avant tes premiers documents · prix de revient ${esc(eur(e.qty ? e.cost / e.qty : 0))}`}</span></div>`).join("")}<p class="sub" style="margin:6px 0 0 12px">Un avis d'opéré ou d'opération sur titres manque probablement à ces dates : importe-le pour remplacer cette estimation.</p></details>` : ""}
+    ${(PF.jumps || []).length ? `<details class="pfchk" open><summary><b>Sauts de la courbe</b> <span class="muted">${PF.jumps.length} · variations de plus de 4 % en un jour, détaillées</span></summary>${PF.jumps.slice().reverse().map((j) => `<div class="r jmp"><span>${esc(dFR(j.from))} → ${esc(dFR(j.to))}</span><span class="${tone(j.move)}">${esc(signed(j.move).replace(/,\d\d/, ""))}</span><span class="muted">${j.parts.map((x) => x.name === "Espèces" ? `espèces ${esc(eur0(x.cash[0] || 0))} → ${esc(eur0(x.cash[1] || 0))}` : `${esc(x.name)} : ${esc(qtyFR(x.qty[0]))} → ${esc(qtyFR(x.qty[1]))} titres, cours ${x.price[0] != null ? esc(String(x.price[0]).replace(".", ",")) + (x.priceDate[0] ? " (" + esc(dFR(x.priceDate[0]).slice(0, 5)) + ", " + esc(x.src[0] || "") + ")" : "") : "aucun"} → ${x.price[1] != null ? esc(String(x.price[1]).replace(".", ",")) + (x.priceDate[1] ? " (" + esc(dFR(x.priceDate[1]).slice(0, 5)) + ", " + esc(x.src[1] || "") + ")" : "") : "aucun"}`).map((t, k) => `${k ? "<br>" : ""}${t} (${esc(signed(j.parts[k].delta).replace(/,\d\d/, ""))})`).join("")}</span></div>`).join("")}</details>` : ""}
     ${PF.ostLog.length ? `<details class="pfchk"><summary><b>Opérations sur titres</b> <span class="muted">${PF.ostLog.length} · ce qu'Ardoise en a fait</span></summary>${PF.ostLog.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((o) => `<div class="r"><span>${esc(dFR(o.date))}</span><span class="muted">${esc(o.type)} · ${esc(o.name || o.isin || "")}</span><span>${o.effect === "gratuite" ? `+${esc(qtyFR(o.credited))} titre${o.credited > 1 ? "s" : ""} sur « ${esc(o.lineName || "")} »` : o.effect === "ratio" ? `${o.num} pour ${o.den} sur « ${esc(o.lineName || "")} »` : o.effect === "doublon" ? "même regroupement, déjà compté" : o.effect === "info" ? "information, sans effet sur les quantités" : `<span class="neg">non prise en compte</span>`}</span></div>`).join("")}</details>` : ""}
     ${(P.adjust || []).length ? `<details class="pfchk" open><summary><b>Corrections ajoutées</b> <span class="muted">${P.adjust.length}</span></summary>${P.adjust.map((a) => `<div class="r"><span>${esc(a.name)}</span><span class="muted">${a.kind === "gratuite" ? "actions gratuites" : "position d'avant tes documents"} · ${esc(qtyFR(a.qty))} au ${esc(dFR(a.date))}${a.cost ? " · " + esc(eur(a.cost)) : ""}</span><button class="btn ghost small" data-unadj="${esc(a.id)}" type="button">Retirer</button></div>`).join("")}</details>` : ""}
   </details>`;

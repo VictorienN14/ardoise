@@ -1186,8 +1186,31 @@
       const vs = valueOn(ds);
       return ds.map((d, i) => ({ date: d, value: vs[i], invested: invAt(d), daily: !!from && d >= from }));
     })();
+    // détail de la valeur un jour donné (lignes et espèces), et sauts inexpliqués de la courbe jour par jour :
+    // une variation de plus de 4 % (hors versements) est détaillée ligne par ligne, pour en trouver la cause
+    const nameOf = (isin) => ((list.find((p) => p.isin === isin) || {}).name) || isin;
+    const breakdown = (d) => {
+      const q = {}; for (const e of ev) if (e.type !== "div" && e.date <= d) q[e.isin] = applyQ(q[e.isin] || 0, e);
+      const lines = {}; for (const [isin, n] of Object.entries(q)) { if (Math.abs(n) < 1e-9) continue; const px = priceAt(isin, d); lines[isin] = { qty: n, price: px ? px.value : null, priceDate: px ? px.date : null, src: px ? px.src : null, value: px ? r2(n * px.value) : 0 }; }
+      return { cash: cashAtVal(d), lines };
+    };
+    const jumps = [];
+    for (let i = 1; i < seriesFine.length; i++) {
+      const a = seriesFine[i - 1], b = seriesFine[i]; if (!a.daily || !b.daily) continue;
+      const move = r2(b.value - a.value - (b.invested - a.invested));
+      if (Math.abs(move) < Math.max(300, a.value * 0.04)) continue;
+      const A = breakdown(a.date), B = breakdown(b.date), parts = [];
+      for (const isin of new Set([...Object.keys(A.lines), ...Object.keys(B.lines)])) {
+        const x = A.lines[isin] || { qty: 0, value: 0, price: null }, y = B.lines[isin] || { qty: 0, value: 0, price: null }, dv = r2(y.value - x.value);
+        if (Math.abs(dv) >= 50) parts.push({ name: nameOf(isin), isin, delta: dv, qty: [x.qty, y.qty], price: [x.price, y.price], priceDate: [x.priceDate, y.priceDate], src: [x.src, y.src] });
+      }
+      const dc = r2((B.cash || 0) - (A.cash || 0) - (b.invested - a.invested));
+      if (Math.abs(dc) >= 50) parts.push({ name: "Espèces", delta: dc, cash: [A.cash, B.cash] });
+      parts.sort((u, v) => Math.abs(v.delta) - Math.abs(u.delta));
+      jumps.push({ from: a.date, to: b.date, move, parts: parts.slice(0, 4) });
+    }
     for (const x of ostLog) x.lineName = x.line ? ((L[x.line] || {}).name || (P.lines[x.line] || {}).name || x.line) : null;
-    return { ostLog, orphans, implied, ost, glitches, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, seriesFine, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
+    return { ostLog, orphans, implied, ost, glitches, list, open, closed: list.filter((p) => !p.open), totals: T, byYear, checks, stmChecks, trades, divs, series, seriesFine, jumps, breakdown, valueOn, first, alias, hasData: ev.length > 0 || stm.length > 0 };
   }
   function setStartPosition(data, isin, account, name, qty, pru) {
     const P = portfolio(data);
